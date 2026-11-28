@@ -89,15 +89,15 @@ Fix exceptions with the group button in the trade panel or `/of role <name> <gro
 | `/of debug echo` | Toggle printing log lines to the chat frame as they happen |
 | `/of help` | Show command help |
 
-Alias: `/flasktrader`.
+Alias: `/onlyflasks`.
 
 ## Data
 
-Saved per account in `WTF\Account\<ACCOUNT>\SavedVariables\FlaskTrader335DB.lua`: record log, archived sessions (last 10), role overrides, trinket mappings, settings and the debug log (last 500 lines).
+Saved per account in `WTF\Account\<ACCOUNT>\SavedVariables\OnlyFlasksDB.lua`: record log, archived sessions (last 10), role overrides, trinket mappings, settings and the debug log (last 500 lines).
 
 ## Troubleshooting and debug log
 
-Flask Trader 335 keeps a rolling log (last 500 lines) in its saved variables, so it survives `/reload` and logout. Logging is on at `info` level by default.
+OnlyFlasks keeps a rolling log (last 500 lines) in its saved variables, so it survives `/reload` and logout. Logging is on at `info` level by default.
 
 **When something doesn't work**
 
