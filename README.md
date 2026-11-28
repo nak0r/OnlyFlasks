@@ -142,16 +142,6 @@ Level tags are `E` (error), `I` (info), `T` (trace) and `D` (dump).
 - You (the leader) are excluded from the roster and the "missing" list.
 - Over-limit flasks are allowed with Shift-click and flagged with a chat warning.
 
-## Repository layout
-
 ```
-FlaskTrader335/
-  FlaskTrader335.toc
-  FlaskTrader335.lua
-README.md
-LICENSE
-```
-
-## License
 
 MIT, see [LICENSE](LICENSE).
