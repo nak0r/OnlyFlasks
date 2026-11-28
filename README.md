@@ -2,7 +2,7 @@
 
 A World of Warcraft **3.3.5a (WotLK)** addon for raid leaders that speeds up handing out raid flasks via trade and keeps a record of who received what.
 
-Built for Warmane-style raids, where raiders trade the leader a trinket (placed in the "will not be traded" slot) to signal which flask they want.
+**Raiders trade the leader a trinket (placed in the "will not be traded" slot) to signal which flask they want.**
 
 ## Features
 
