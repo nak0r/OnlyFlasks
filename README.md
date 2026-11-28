@@ -1,4 +1,4 @@
-# Flask Trader 335
+# OnlyFlasks
 
 A World of Warcraft **3.3.5a (WotLK)** addon for raid leaders that speeds up handing out raid flasks via trade and keeps a record of who received what.
 
