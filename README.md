@@ -141,7 +141,3 @@ Level tags are `E` (error), `I` (info), `T` (trace) and `D` (dump).
 - Trinkets with only on-use or proc text and no matching stats won't produce a hint; map them once with `/ft trinket`.
 - You (the leader) are excluded from the roster and the "missing" list.
 - Over-limit flasks are allowed with Shift-click and flagged with a chat warning.
-
-```
-
-MIT, see [LICENSE](LICENSE).
