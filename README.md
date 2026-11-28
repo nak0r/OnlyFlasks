@@ -136,8 +136,6 @@ Level tags are `E` (error), `I` (info), `T` (trace) and `D` (dump).
 - No trinket hint: the `HINT` line shows which item was seen in slot 7 and the stat scores it received.
 
 ## Limitations
-
-- Not tested on a live Warmane realm; written against the 3.3.5a API. If a flask button always shows `0`, verify the item IDs above against your server.
+- Over-limit flasks are allowed with Shift-click and flagged with a chat warning.
 - Trinkets with only on-use or proc text and no matching stats won't produce a hint; map them once with `/ft trinket`.
 - You (the leader) are excluded from the roster and the "missing" list.
-- Over-limit flasks are allowed with Shift-click and flagged with a chat warning.
