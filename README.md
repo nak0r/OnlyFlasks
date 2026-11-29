@@ -17,7 +17,7 @@ Built for Warmane-style raids, where raiders trade the leader a trinket (placed 
 - **Accurate record**: a trade is logged only when "Trade complete." fires, so cancelled trades are never counted.
 - **Record window** (`/of`): draggable, lists every raider by group, color-coded green (complete), yellow (partial), red (none), with totals. It also shows how many of each flask you have on hand (with icons, labelled Attack Power, Spell Power and Stamina), and has `-` / `+` buttons to set how many flasks each raider receives (1 to 20, default 2).
 - **Group-only**: the addon ignores trades with anyone who is not in your party or raid (toggle with `/of grouponly`).
-- **Reporting** with one click: raid chat if you are the raid leader or an assistant, party chat otherwise. You can also print to yourself or post to say or guild. Reports include a "still missing" list.
+- **Reporting** with one click: raid chat if you are the raid leader or an assistant, party chat otherwise. You can also print to yourself or post to say or guild.
 - **Reset with archive**: clearing the record keeps the last 10 sessions in the saved variables.
 
 ### Flasks
