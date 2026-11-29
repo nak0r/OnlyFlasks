@@ -5,9 +5,9 @@ local DB
 -- Static data
 ---------------------------------------------------------------------
 local FLASKS = {
-    rage  = { id = 46377, name = "Flask of Endless Rage",   short = "Rage",  label = "Attack Power" },
-    frost = { id = 46376, name = "Flask of the Frost Wyrm", short = "Frost", label = "Spell Power" },
-    stone = { id = 46379, name = "Flask of Stoneblood",     short = "Stone", label = "Stamina" },
+    rage  = { id = 46377, name = "Flask of Endless Rage",   short = "Endless Rage",  label = "Endless Rage" },
+    frost = { id = 46376, name = "Flask of the Frost Wyrm", short = "Frost Wyrm", label = "Frost Wyrm" },
+    stone = { id = 46379, name = "Flask of Stoneblood",     short = "Stoneblood", label = "Stoneblood" },
 }
 local FLASK_ORDER = { "rage", "frost", "stone" }
 
@@ -15,7 +15,7 @@ local GROUPS = { "tank", "melee", "rangeheal" }
 local GROUP_LABEL = {
     tank = "Tanks",
     melee = "Melee",
-    rangeheal = "Range/Heal",
+    rangeheal = "Range",
 }
 -- default flask per group (the trinket hint overrides this)
 local GROUP_FLASK = { tank = "stone", melee = "rage", rangeheal = "frost" }
@@ -263,6 +263,7 @@ end
 ---------------------------------------------------------------------
 local trade = nil  -- { name, class, snapshot, hintLink, hintKey }
 local RefreshAll -- forward
+local RefreshStats -- forward
 
 local function SnapshotGiven()
     local given, any = {}, false
@@ -303,6 +304,7 @@ local function RecordTrade()
                 hint = trade.hintLink,
             })
             parts[#parts + 1] = n .. "x " .. FLASKS[key].name
+            DB.stats[key] = (DB.stats[key] or 0) + n
             -- optional learning of trinket -> flask
             if DB.learn and trade.hintLink then
                 local id = ItemID(trade.hintLink)
@@ -535,6 +537,7 @@ local function PlacePiece(key, st, take, slotNo, done)
     end, 2.5)
 end
 
+
 -- Puts exactly n flasks into the trade: from the smallest stack that covers n (splitting it),
 -- otherwise from the biggest stacks first
 local function PlaceFlask(key, n)
@@ -711,7 +714,8 @@ for i, key in ipairs(FLASK_ORDER) do
         if IsPlacing() then Print("Still working on the previous click, one moment."); return end
         local counts, slots = TradeFlasks()
         if slots[self.key] then   -- already in the trade: second click takes it back out
-            Dbg(L_INFO, "REMOVE", "button clicked: removing %s from the trade", self.key)
+            Dbg(L_INFO, "REMOVE", "button clicked: removing %s from the trade (cancelling my accept first)", self.key)
+            if CancelTradeAccept then CancelTradeAccept() end
             RemoveFlasks(self.key)
             return
         end
@@ -808,7 +812,7 @@ end
 -- Record window
 ---------------------------------------------------------------------
 local logFrame = CreateFrame("Frame", "OnlyFlasksLog", UIParent)
-logFrame:SetSize(270, 410)
+logFrame:SetSize(300, 442)
 logFrame:SetPoint("CENTER", UIParent, "CENTER", 300, 0)
 logFrame:SetMovable(true); logFrame:EnableMouse(true)
 logFrame:RegisterForDrag("LeftButton")
@@ -824,7 +828,7 @@ logFrame:SetBackdrop({
 logFrame:Hide()
 
 local lt = logFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-lt:SetPoint("TOPLEFT", 16, -14); lt:SetText("OnlyFlasks")
+lt:SetPoint("TOPLEFT", 16, -14); lt:SetText("OnlyFlasks v" .. (GetAddOnMetadata(ADDON, "Version") or "?"))
 
 local closeBtn = CreateFrame("Button", nil, logFrame, "UIPanelCloseButton")
 closeBtn:SetPoint("TOPRIGHT", -2, -2)
@@ -838,10 +842,10 @@ onhandHeader:SetPoint("TOPLEFT", 16, -48)
 onhandHeader:SetText("On hand")
 logFrame.onhandRows = {}
 for i, key in ipairs(FLASK_ORDER) do
-    local y = -62 - (i - 1) * 18
+    local y = -62 - (i - 1) * 28
     local row = {}
     row.btn = CreateFrame("Button", nil, logFrame)
-    row.btn:SetSize(190, 16)
+    row.btn:SetSize(250, 24)
     row.btn:SetPoint("TOPLEFT", 16, y)
     row.btn:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -850,11 +854,11 @@ for i, key in ipairs(FLASK_ORDER) do
     end)
     row.btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
     row.icon = row.btn:CreateTexture(nil, "ARTWORK")
-    row.icon:SetSize(16, 16)
+    row.icon:SetSize(24, 24)
     row.icon:SetPoint("LEFT", row.btn, "LEFT", 0, 0)
-    row.label = row.btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.label:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
-    row.count = row.btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.label = row.btn:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    row.label:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
+    row.count = row.btn:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     row.count:SetPoint("RIGHT", row.btn, "RIGHT", 0, 0)
     row.count:SetJustifyH("RIGHT")
     logFrame.onhandRows[key] = row
@@ -881,10 +885,10 @@ local function SetLimit(n)
 end
 
 local limLabel = logFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-limLabel:SetPoint("TOPLEFT", 16, -127)
+limLabel:SetPoint("TOPLEFT", 16, -159)
 limLabel:SetText("Flasks per raider:")
 local limMinus = CreateFrame("Button", nil, logFrame, "UIPanelButtonTemplate")
-limMinus:SetSize(22, 20); limMinus:SetPoint("TOPLEFT", 120, -122); limMinus:SetText("-")
+limMinus:SetSize(22, 20); limMinus:SetPoint("TOPLEFT", 120, -154); limMinus:SetText("-")
 limMinus:SetScript("OnClick", function() SetLimit(DB.limit - 1) end)
 logFrame.limValue = logFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 logFrame.limValue:SetPoint("LEFT", limMinus, "RIGHT", 0, 0)
@@ -894,22 +898,29 @@ limPlus:SetSize(22, 20); limPlus:SetPoint("LEFT", logFrame.limValue, "RIGHT", 0,
 limPlus:SetScript("OnClick", function() SetLimit(DB.limit + 1) end)
 
 local scroll = CreateFrame("ScrollFrame", "OnlyFlasksLogScroll", logFrame, "UIPanelScrollFrameTemplate")
-scroll:SetPoint("TOPLEFT", 14, -152)
+scroll:SetPoint("TOPLEFT", 14, -184)
 scroll:SetPoint("BOTTOMRIGHT", -32, 40)
 local content = CreateFrame("Frame", nil, scroll)
-content:SetSize(215, 10)
+content:SetSize(245, 10)
 scroll:SetScrollChild(content)
 local text = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-text:SetPoint("TOPLEFT"); text:SetWidth(215); text:SetJustifyH("LEFT")
+text:SetPoint("TOPLEFT"); text:SetWidth(245); text:SetJustifyH("LEFT")
 text:SetSpacing(2)
 
 -- Builds the per-group data used by both the window and the report
-local function BuildGroups()
+-- servedOnly = true lists just the raiders who have taken flasks (used by the chat report);
+-- otherwise everyone in the party/raid is listed, plus anyone who took flasks and has since left
+local function BuildGroups(servedOnly)
     local roster, counts = GetRoster(), Counts()
     local all = {}
-    for name, info in pairs(roster) do all[name] = { class = info.class, role = info.role } end
     for name, c in pairs(counts) do
-        if not all[name] then all[name] = { class = c.class } end
+        local info = roster[name]
+        all[name] = { class = (info and info.class) or c.class, role = info and info.role }
+    end
+    if not servedOnly then
+        for name, info in pairs(roster) do
+            if not all[name] then all[name] = { class = info.class, role = info.role } end
+        end
     end
     local groups = {}
     for _, g in ipairs(GROUPS) do groups[g] = {} end
@@ -947,17 +958,19 @@ local function RefreshLog()
         lines[#lines + 1] = string.format("|cffffd200%s|r  (%d/%d)", GROUP_LABEL[g], gd, #groups[g])
         for _, r in ipairs(groups[g]) do
             local n = r.c and r.c.total or 0
-            local col = n >= DB.limit and "ff20ff20" or (n > 0 and "ffffff20" or "ffff4040")
+            local col = n > DB.limit and "ffff4040" or (n == DB.limit and "ff20ff20" or "ffffff20")
             lines[#lines + 1] = string.format("  |c%s%s|r  |c%s%d/%d|r  |cff999999%s|r",
                 ClassHex(r.class), r.name, col, n, DB.limit, Detail(r.c))
         end
     end
+    if total == 0 then lines[1] = "|cff999999Nobody in your party or raid yet.|r" end
     logFrame.summary:SetText(string.format("Complete: %d/%d   Flasks given: %d", done, total, given))
     logFrame.limValue:SetText(tostring(DB.limit))
     UpdateOnHand()
     text:SetText(table.concat(lines, "\n"))
     content:SetHeight(math.max(text:GetStringHeight() + 4, 10))
 end
+logFrame:SetScript("OnShow", RefreshLog)
 
 ---------------------------------------------------------------------
 -- Reporting
@@ -980,21 +993,20 @@ end
 
 local function Report(chan)
     chan = chan or "self"
-    local groups, given = BuildGroups(), 0
+    local groups, given = BuildGroups(true), 0
     for _, e in ipairs(DB.log) do given = given + e.count end
-    Send(chan, string.format("Flask report (limit %d each, %d flasks handed out):", DB.limit, given))
-    local missing = {}
+    if given == 0 then
+        Send(chan, "Flask report: no flasks handed out yet.")
+        return
+    end
+    Send(chan, string.format("Flask report (%d flasks handed out):", given))
     for _, g in ipairs(GROUPS) do
         local items = {}
         for _, r in ipairs(groups[g]) do
-            local n = r.c and r.c.total or 0
-            if n > 0 then items[#items + 1] = r.name .. " " .. Detail(r.c) end
-            if n < DB.limit then missing[#missing + 1] = r.name .. "(" .. n .. "/" .. DB.limit .. ")" end
+            items[#items + 1] = r.name .. " " .. Detail(r.c)
         end
         if #items > 0 then SendList(chan, GROUP_LABEL[g] .. ": ", items) end
     end
-    if #missing > 0 then SendList(chan, "Still missing: ", missing)
-    else Send(chan, "Everyone has their flasks.") end
 end
 
 local function MakeButton(label, x, fn)
@@ -1046,7 +1058,7 @@ printBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
 MakeButton("Reset", 174, function() StaticPopup_Show("ONLYFLASKS_RESET") end)
 
 StaticPopupDialogs["ONLYFLASKS_RESET"] = {
-    text = "Clear the flask record? (The old one is archived.)",
+    text = "Clear the flask record? (The old one is archived. Statistics are kept.)",
     button1 = YES, button2 = NO, timeout = 0, whileDead = 1, hideOnEscape = 1,
     OnAccept = function()
         if #DB.log > 0 then
@@ -1059,7 +1071,7 @@ StaticPopupDialogs["ONLYFLASKS_RESET"] = {
     end,
 }
 
-function RefreshAll() RefreshLog(); UpdatePanel() end
+function RefreshAll() RefreshLog(); UpdatePanel(); if RefreshStats then RefreshStats() end end
 
 ---------------------------------------------------------------------
 -- Debug window and environment dump
@@ -1096,6 +1108,8 @@ local function DumpEnv()
         Len(DB.roles), Len(DB.trinkets), #DB.history, #DB.log)
     Dbg(L_DUMP, "DUMP", "groupOnly=%s (only trades with party/raid members are handled) autoCombine=%s",
         DB.groupOnly and "on" or "off", DB.autoCombine and "on" or "off")
+    Dbg(L_DUMP, "DUMP", "stats: endless rage=%d frost wyrm=%d stoneblood=%d",
+        DB.stats.rage or 0, DB.stats.frost or 0, DB.stats.stone or 0)
     Dbg(L_DUMP, "DUMP", "record: %d raiders have received flasks; roster (excluding you): %d",
         Len(Counts()), Len(GetRoster()))
     local nmt, nma, tankNames = 0, 0, {}
@@ -1201,6 +1215,100 @@ local function ShowDebug(force)
     if dbgFrame:IsShown() and not force then dbgFrame:Hide() else dbgFrame:Show() end
 end
 
+---------------------------------------------------------------------
+-- Statistics window: lifetime totals. The record's Reset button does not touch these.
+---------------------------------------------------------------------
+local statsFrame = CreateFrame("Frame", "OnlyFlasksStats", UIParent)
+statsFrame:SetSize(270, 232)
+statsFrame:SetPoint("CENTER", UIParent, "CENTER", -320, 60)
+statsFrame:SetFrameStrata("DIALOG")
+statsFrame:SetMovable(true); statsFrame:EnableMouse(true)
+statsFrame:RegisterForDrag("LeftButton")
+statsFrame:SetScript("OnDragStart", statsFrame.StartMoving)
+statsFrame:SetScript("OnDragStop", statsFrame.StopMovingOrSizing)
+statsFrame:SetClampedToScreen(true)
+statsFrame:SetBackdrop({
+    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+    edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+    tile = true, tileSize = 32, edgeSize = 24,
+    insets = { left = 6, right = 6, top = 6, bottom = 6 },
+})
+statsFrame:Hide()
+
+local sTitle = statsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+sTitle:SetPoint("TOPLEFT", 16, -14); sTitle:SetText("OnlyFlasks statistics")
+local sClose = CreateFrame("Button", nil, statsFrame, "UIPanelCloseButton")
+sClose:SetPoint("TOPRIGHT", -2, -2)
+local sHeader = statsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+sHeader:SetPoint("TOPLEFT", 16, -40); sHeader:SetText("Flasks given")
+
+statsFrame.rows = {}
+for i, key in ipairs(FLASK_ORDER) do
+    local row = {}
+    local y = -56 - (i - 1) * 30
+    row.icon = statsFrame:CreateTexture(nil, "ARTWORK")
+    row.icon:SetSize(24, 24)
+    row.icon:SetPoint("TOPLEFT", 16, y)
+    row.label = statsFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    row.label:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
+    row.count = statsFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    row.count:SetPoint("TOPRIGHT", statsFrame, "TOPLEFT", 254, y - 5)
+    row.count:SetJustifyH("RIGHT")
+    statsFrame.rows[key] = row
+end
+statsFrame.total = statsFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+statsFrame.total:SetPoint("TOPLEFT", 16, -154)
+statsFrame.since = statsFrame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+statsFrame.since:SetPoint("TOPLEFT", 16, -174)
+
+StaticPopupDialogs["ONLYFLASKS_RESET_STATS"] = {
+    text = "Reset the flask statistics? The record of who received flasks is not affected.",
+    button1 = YES, button2 = NO, timeout = 0, whileDead = 1, hideOnEscape = 1,
+    OnAccept = function()
+        DB.stats = { rage = 0, frost = 0, stone = 0, since = time() }
+        Dbg(L_INFO, "STATS", "statistics reset")
+        RefreshStats()
+        Print("Statistics reset.")
+    end,
+}
+local sReset = CreateFrame("Button", nil, statsFrame, "UIPanelButtonTemplate")
+sReset:SetSize(110, 22); sReset:SetPoint("BOTTOMLEFT", 16, 14); sReset:SetText("Reset statistics")
+sReset:SetScript("OnClick", function() StaticPopup_Show("ONLYFLASKS_RESET_STATS") end)
+
+RefreshStats = function()
+    if not DB or not DB.stats then return end
+    local total = 0
+    for _, key in ipairs(FLASK_ORDER) do
+        local n = DB.stats[key] or 0
+        total = total + n
+        local row = statsFrame.rows[key]
+        row.icon:SetTexture(FlaskIcon(key))
+        row.label:SetText(FLASKS[key].short)
+        row.count:SetText(tostring(n))
+    end
+    statsFrame.total:SetText("Total flasks given:  |cffffd200" .. total .. "|r")
+    statsFrame.since:SetText("Counting since " .. date("%Y-%m-%d %H:%M", DB.stats.since or time()))
+end
+statsFrame:SetScript("OnShow", function() RefreshStats() end)
+
+local function ShowStats(force)
+    if statsFrame:IsShown() and not force then statsFrame:Hide() else statsFrame:Show() end
+end
+
+-- Debug and Statistics buttons in the main window's title bar
+local dbgOpen = CreateFrame("Button", nil, logFrame, "UIPanelButtonTemplate")
+dbgOpen:SetSize(54, 20)
+dbgOpen:SetPoint("TOPRIGHT", logFrame, "TOPRIGHT", -34, -9)
+dbgOpen:SetText("Debug")
+dbgOpen:SetScript("OnClick", function() ShowDebug() end)
+
+local statsOpen = CreateFrame("Button", nil, logFrame, "UIPanelButtonTemplate")
+statsOpen:SetSize(54, 20)
+statsOpen:SetPoint("TOPRIGHT", logFrame, "TOPRIGHT", -92, -9)
+statsOpen:SetText("Stats")
+statsOpen:SetScript("OnClick", function() ShowStats() end)
+
+local lastRosterCount = -1
 local TRACE_EVENTS = {
     TRADE_SHOW = true, TRADE_CLOSED = true, TRADE_UPDATE = true, TRADE_TARGET_ITEM_CHANGED = true,
     TRADE_PLAYER_ITEM_CHANGED = true, TRADE_ACCEPT_UPDATE = true,
@@ -1236,7 +1344,7 @@ local f = CreateFrame("Frame")
 for _, e in ipairs({ "ADDON_LOADED", "TRADE_SHOW", "TRADE_CLOSED", "TRADE_UPDATE",
     "TRADE_TARGET_ITEM_CHANGED", "TRADE_PLAYER_ITEM_CHANGED", "TRADE_ACCEPT_UPDATE",
     "UI_INFO_MESSAGE", "CHAT_MSG_SYSTEM", "RAID_ROSTER_UPDATE", "PARTY_MEMBERS_CHANGED",
-    "BAG_UPDATE" }) do f:RegisterEvent(e) end
+    "BAG_UPDATE", "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN" }) do f:RegisterEvent(e) end
 
 f:SetScript("OnEvent", Safe("OnEvent", function(_, event, a1, a2)
     if TRACE_EVENTS[event] then Dbg(L_TRACE, "EVT", "%s %s %s", event, a1, a2) end
@@ -1252,6 +1360,19 @@ f:SetScript("OnEvent", Safe("OnEvent", function(_, event, a1, a2)
         if DB.autoGroup == nil then DB.autoGroup = true end
         if DB.groupOnly == nil then DB.groupOnly = true end
         if DB.autoCombine == nil then DB.autoCombine = true end
+        if not DB.stats then   -- lifetime statistics, seeded from any existing record
+            DB.stats = { rage = 0, frost = 0, stone = 0 }
+            local earliest
+            local function seed(log)
+                for _, e in ipairs(log) do
+                    if e.flask and e.count then DB.stats[e.flask] = (DB.stats[e.flask] or 0) + e.count end
+                    if e.t and (not earliest or e.t < earliest) then earliest = e.t end
+                end
+            end
+            seed(DB.log)
+            for _, h in ipairs(DB.history) do seed(h.log or {}) end
+            DB.stats.since = earliest or time()
+        end
         DB.dbg = DB.dbg or {}
         if DB.dbg.on == nil then DB.dbg.on = true end
         DB.dbg.level = DB.dbg.level or L_INFO
@@ -1266,7 +1387,7 @@ f:SetScript("OnEvent", Safe("OnEvent", function(_, event, a1, a2)
             elseif not GROUP_LABEL[g] then DB.roles[rname] = nil; dropped = dropped + 1 end
         end
         if migrated > 0 or dropped > 0 then
-            Dbg(L_INFO, "GROUP", "migrated %d saved override(s) to Range/Heal, dropped %d invalid", migrated, dropped)
+            Dbg(L_INFO, "GROUP", "migrated %d saved override(s) to Range, dropped %d invalid", migrated, dropped)
         end
         Print("loaded. /of to open the record window, /of help for commands.")
 
@@ -1319,7 +1440,15 @@ f:SetScript("OnEvent", Safe("OnEvent", function(_, event, a1, a2)
         if event == "BAG_UPDATE" and logFrame:IsShown() then UpdateOnHand() end
         if trade and panel:IsShown() then UpdatePanel() end
 
-    else -- roster changes
+    elseif event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
+        if a1 == ADDON then Dbg(L_ERR, "BLOCKED", "%s: the game blocked the call to %s", event, tostring(a2)) end
+
+    else -- roster changes: the window lists everyone in the group, so keep it current
+        local rc = Len(GetRoster())
+        if rc ~= lastRosterCount then
+            lastRosterCount = rc
+            Dbg(L_INFO, "ROSTER", "group roster updated: %d member(s) besides you", rc)
+        end
         RefreshLog()
     end
 end))
@@ -1410,6 +1539,9 @@ local function SlashHandler(msg)
         DB.learn = not DB.learn
         Print("Learning trinket->flask from completed trades: " .. (DB.learn and "ON" or "OFF"))
 
+    elseif cmd == "stats" then
+        if rest:lower() == "reset" then StaticPopup_Show("ONLYFLASKS_RESET_STATS") else ShowStats() end
+
     elseif cmd == "combine" then
         if rest:lower() == "now" then
             ConsolidateAll(); Print("Merging partial flask stacks in your bags.")
@@ -1432,7 +1564,7 @@ local function SlashHandler(msg)
         Print("/of reset | /of limit <n> | /of role <name> <tank|melee|range>")
         Print("/of role clear [name] | /of clearroles  (clear saved group overrides)")
         Print("/of trinket <item link> <rage|frost|stone> | trinket del <item> | trinket list")
-        Print("/of learn (auto-save trinket->flask choices) | /of autogroup | /of grouponly | /of limit <1-20> | /of combine [now]")
+        Print("/of learn (auto-save trinket->flask choices) | /of autogroup | /of grouponly | /of limit <1-20> | /of combine [now] | /of stats [reset]")
         Print("/of debug [on|off|level <error|info|trace>|clear|dump|echo]  (no argument opens the log window)")
     end
 end
