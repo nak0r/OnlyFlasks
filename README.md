@@ -60,7 +60,7 @@ Priority order:
 
 ### Groups
 
-There are three groups: **Tanks**, **Melee** (includes Hunters) and **Range/Heal**. The 3.3.5 client cannot read a raider's spec in a raid, so the addon checks these in order and uses the first match:
+There are three groups: **Tanks**, **Melee** (includes Hunters) and **Range** (includes healers). The 3.3.5 client cannot read a raider's spec in a raid, so the addon checks these in order and uses the first match:
 
 1. **Manual or saved override.** Set it with the group button in the trade panel or `/of role <name> <group>`. Overrides are saved by name across sessions and are not cleared by Reset. Clear them with `/of role clear` (all) or `/of role clear <name>` (one), or `/of clearroles`.
 2. **Main Tank or Main Assist.** A raider marked Main Tank or Main Assist in the raid roster goes to Tanks. Main Assist is treated as the off-tank, so have the raid leader or an assistant mark your off-tanks as Main Assist. A saved override still wins over this, so if a Main Tank or Main Assist is not showing as a tank, check `/of debug dump` (it lists detected tanks and overrides) and use `/of role clear <name>`.
@@ -70,7 +70,7 @@ There are three groups: **Tanks**, **Melee** (includes Hunters) and **Range/Heal
 |-------|-----------------|
 | Tanks | anyone marked Main Tank or Main Assist |
 | Melee | Warrior, Rogue, Death Knight, Hunter |
-| Range/Heal | Mage, Warlock, Shaman, Priest, Paladin, Druid |
+| Range | Mage, Warlock, Shaman, Priest, Paladin, Druid |
 
 With `autogroup` on (default), giving Stoneblood from a trinket hint moves that raider to Tanks, and giving Endless Rage moves a non-hunter to Melee. Both write an override, so `/of role clear` removes them too.
 
