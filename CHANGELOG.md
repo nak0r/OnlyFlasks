@@ -2,6 +2,53 @@
 
 All notable changes to OnlyFlasks are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.8.0]
+
+### Removed
+- Auto-accept (the addon clicking Trade for you) and `/of autoaccept`. The game blocks the call, so the feature, and the 0.7.1 retry logic added to fix it, were rolled back. You press Trade yourself again. The log still records any call the game blocks for the addon, under the `BLOCKED` tag.
+
+### Added
+- Statistics window (`Stats` button in the main window, or `/of stats`): lifetime totals of flasks given by type, a grand total, and the date counting started. Existing records are counted when you first load this version.
+- The record's Reset button does not clear the statistics. They are reset with the `Reset statistics` button in the statistics window or `/of stats reset` (both ask for confirmation).
+- The main window title shows the addon version.
+
+### Changed
+- The flasks in the main window's On hand section are named Endless Rage, Frost Wyrm and Stoneblood.
+- Flask counts in the roster list are colored yellow when the raider has not received the full allotment (including none), green when they have exactly the allotment, and red when they have more than it.
+- A second click on a flask button removes the flasks (it still cancels your own accept first, if you had clicked Trade).
+
+## [0.7.1]
+
+### Fixed
+- Auto-accept did not take effect: the accept was sent about 0.15 s after the flasks went into the trade, before the server had registered the change, so it was ignored. The first attempt now waits 0.6 s, each attempt is checked for a confirmation from the client, and it retries up to 5 times before telling you to click Trade yourself.
+
+### Added
+- The log now records any call the game blocks for the addon (`ADDON_ACTION_BLOCKED` / `ADDON_ACTION_FORBIDDEN`) under the `BLOCKED` tag, and each auto-accept attempt and its outcome under `TRADE`.
+
+## [0.7.0]
+
+### Added
+- Auto-accept: after the flasks are loaded into the trade, the addon clicks the trade button for you. It only does this when your side holds exactly the intended flasks, with no other items and no gold. Toggle with `/of autoaccept` (default on).
+- Clicking a flask button a second time now unconfirms the trade and then removes the flasks.
+
+### Changed
+- The main window lists everyone in your party or raid again (including raiders with no flasks yet), and keeps people who took flasks and have since left. This replaces the 0.6.0 behavior of listing only raiders who had taken flasks. The chat report still lists only raiders who have taken flasks.
+- The window refreshes whenever it is opened, and the log notes roster changes.
+
+### Fixed
+- The roster did not appear until the first flask was given. It now fills in when you join a group and as players join or leave.
+
+## [0.6.0]
+
+### Added
+- A Debug button in the main window's title bar opens the debug log window.
+
+### Changed
+- The record window and the chat report list only raiders who have taken flasks. The "still missing" list and the "Everyone has their flasks" line were removed. Group headings show how many raiders took flasks, and the summary reads Raiders / Complete / Flasks given.
+- The group "Range/Heal" was renamed "Range" (it still includes Healers).
+- Flask names in the chat report and in each raider's row of the main window are now Endless Rage, Frost Wyrm and Stoneblood (they were Rage, Frost and Stone).
+- The flask icons in the On hand section are larger (24 px), with larger labels. The main window is wider and taller to fit.
+
 ## [0.5.0]
 
 ### Changed
