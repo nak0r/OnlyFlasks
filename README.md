@@ -163,6 +163,11 @@ README.md
 CHANGELOG.md
 LICENSE
 ```
+## Screenshots
+<img src="https://github.com/nak0r/OnlyFlasks/blob/main/onlyflasks-main1.png">
+<img src="https://github.com/nak0r/OnlyFlasks/blob/main/onlyflasks-report1.png">
+<img src="https://github.com/nak0r/OnlyFlasks/blob/main/onlyflasks-report2.png">
+<img src="https://github.com/nak0r/OnlyFlasks/blob/main/onlyflasks-report3.png">
 
 ## License
 
