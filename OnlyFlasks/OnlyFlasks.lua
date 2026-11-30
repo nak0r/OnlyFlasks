@@ -275,6 +275,7 @@ local trade = nil  -- { name, class, snapshot, hintLink, hintKey }
 local RefreshAll -- forward
 local RefreshStats -- forward
 local RefreshOptions -- forward
+local RefreshLists -- forward
 
 local function SnapshotGiven()
     local given, any = {}, false
@@ -925,7 +926,7 @@ local scroll = CreateFrame("ScrollFrame", "OnlyFlasksLogScroll", logFrame, "UIPa
 scroll:SetPoint("TOPLEFT", 14, -218)
 scroll:SetPoint("BOTTOMRIGHT", -32, 40)
 local content = CreateFrame("Frame", nil, scroll)
-content:SetSize(245, 10)
+content:SetSize(254, 10)
 scroll:SetScrollChild(content)
 local text = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 text:SetPoint("TOPLEFT"); text:SetWidth(245); text:SetJustifyH("LEFT")
@@ -958,41 +959,111 @@ local function BuildGroups(servedOnly)
     return groups
 end
 
-local function Detail(c)
+local function Detail(c, icons)
     local t = {}
     if c then
         for _, key in ipairs(FLASK_ORDER) do
-            if c[key] and c[key] > 0 then t[#t + 1] = FLASKS[key].short .. " x" .. c[key] end
+            if c[key] and c[key] > 0 then
+                if icons then
+                    t[#t + 1] = "|T" .. FlaskIcon(key) .. ":18|t x" .. c[key]
+                else
+                    t[#t + 1] = FLASKS[key].short .. " x" .. c[key]
+                end
+            end
         end
     end
-    return table.concat(t, ", ")
+    return table.concat(t, icons and "  " or ", ")
+end
+
+-- Roster rows: one frame per line, so each flask icon can show the flask tooltip on hover
+local ROSTER_ICON = 22
+local rosterRows = {}
+local function RosterRow(i)
+    local row = rosterRows[i]
+    if row then return row end
+    row = CreateFrame("Frame", nil, content)
+    row:SetSize(254, ROSTER_ICON + 4)
+    row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.text:SetPoint("LEFT", 0, 0); row.text:SetWidth(104); row.text:SetJustifyH("LEFT")
+    row.icons = {}
+    for k = 1, #FLASK_ORDER do
+        local b = CreateFrame("Button", nil, row)
+        b:SetSize(ROSTER_ICON, ROSTER_ICON)
+        b:SetPoint("LEFT", row, "LEFT", 108 + (k - 1) * 48, 0)   -- 48 px per flask so the count never touches the next icon
+        b.tex = b:CreateTexture(nil, "ARTWORK")
+        b.tex:SetAllPoints(b)
+        b.count = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        b.count:SetPoint("LEFT", b, "RIGHT", 2, 0)
+        b:SetScript("OnEnter", function(self)
+            if not self.key then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetHyperlink(FlaskLink(self.key))
+            GameTooltip:AddLine("Received by " .. tostring(self.raider) .. ": " .. tostring(self.qty), 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        row.icons[k] = b
+    end
+    rosterRows[i] = row
+    return row
 end
 
 local function RefreshLog()
     if not logFrame:IsShown() then return end
     local groups = BuildGroups()
-    local lines, done, total, given = {}, 0, 0, 0
+    local entries, total, given = {}, 0, 0
     for _, e in ipairs(DB.log) do given = given + e.count end
     for _, g in ipairs(GROUPS) do
         local gd = 0
         for _, r in ipairs(groups[g]) do
             total = total + 1
-            if r.c and r.c.total >= DB.limit then gd = gd + 1; done = done + 1 end
+            if r.c and r.c.total >= DB.limit then gd = gd + 1 end
         end
-        lines[#lines + 1] = string.format("|cffffd200%s|r  (%d/%d)", GROUP_LABEL[g], gd, #groups[g])
+        entries[#entries + 1] = { header = string.format("|cffffd200%s|r  (%d/%d)", GROUP_LABEL[g], gd, #groups[g]) }
         for _, r in ipairs(groups[g]) do
             local n = r.c and r.c.total or 0
             local col = n > DB.limit and "ffff4040" or (n == DB.limit and "ff20ff20" or "ffffff20")
-            lines[#lines + 1] = string.format("  |c%s%s|r  |c%s%d/%d|r  |cff999999%s|r",
-                ClassHex(r.class), r.name, col, n, DB.limit, Detail(r.c))
+            entries[#entries + 1] = {
+                raider = r.name, c = r.c,
+                text = string.format("|c%s%s|r  |c%s%d/%d|r", ClassHex(r.class), r.name, col, n, DB.limit),
+            }
         end
     end
-    if total == 0 then lines[1] = "|cff999999Nobody in your party or raid yet.|r" end
+    if total == 0 then entries = { { header = "|cff999999Nobody in your party or raid yet.|r" } } end
     logFrame.summary:SetText(string.format("Flasks given: %d", given))
     logFrame.limValue:SetText(tostring(DB.limit))
     UpdateOnHand()
-    text:SetText(table.concat(lines, "\n"))
-    content:SetHeight(math.max(text:GetStringHeight() + 4, 10))
+
+    local y = 0
+    for i, e in ipairs(entries) do
+        local row = RosterRow(i)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
+        row.text:SetText(e.header or e.text)
+        local k = 0
+        if e.raider then
+            for _, key in ipairs(FLASK_ORDER) do
+                local q = e.c and e.c[key] or 0
+                if q > 0 then
+                    k = k + 1
+                    local b = row.icons[k]
+                    b.key, b.qty, b.raider = key, q, e.raider
+                    b.tex:SetTexture(FlaskIcon(key))
+                    b.count:SetText("x" .. q)
+                    b:Show()
+                end
+            end
+            row:SetHeight(ROSTER_ICON + 4)
+            y = y + ROSTER_ICON + 4
+        else
+            row:SetHeight(18)
+            y = y + 18
+        end
+        for j = k + 1, #row.icons do row.icons[j]:Hide() end
+        row:Show()
+    end
+    for i = #entries + 1, #rosterRows do rosterRows[i]:Hide() end
+    content:SetHeight(math.max(y + 4, 10))
 end
 logFrame:SetScript("OnShow", RefreshLog)
 
@@ -1033,9 +1104,9 @@ local function Report(chan)
     end
 end
 
-local function MakeButton(label, x, fn)
+local function MakeButton(label, x, fn, w)
     local b = CreateFrame("Button", nil, logFrame, "UIPanelButtonTemplate")
-    b:SetSize(76, 22); b:SetPoint("BOTTOMLEFT", x, 12); b:SetText(label)
+    b:SetSize(w or 76, 22); b:SetPoint("BOTTOMLEFT", x, 12); b:SetText(label)
     b:SetScript("OnClick", fn)
     return b
 end
@@ -1063,7 +1134,10 @@ local function ReportToGroup()
     Report(chan)
 end
 
-local reportBtn = MakeButton("Report", 14, ReportToGroup)
+local reportLabel = logFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+reportLabel:SetPoint("BOTTOMLEFT", 14, 17)
+reportLabel:SetText("Report")
+local reportBtn = MakeButton("Raid", 62, ReportToGroup, 60)
 reportBtn:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     local chan = ReportChannel()
@@ -1072,14 +1146,14 @@ reportBtn:SetScript("OnEnter", function(self)
     GameTooltip:Show()
 end)
 reportBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
-local printBtn = MakeButton("Print", 94, function() Report("self") end)
+local printBtn = MakeButton("Self", 126, function() Report("self") end, 60)
 printBtn:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:SetText("Print the report in your own chat frame only")
     GameTooltip:Show()
 end)
 printBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
-MakeButton("Reset", 174, function() StaticPopup_Show("ONLYFLASKS_RESET") end)
+MakeButton("Reset", 210, function() StaticPopup_Show("ONLYFLASKS_RESET") end)
 
 StaticPopupDialogs["ONLYFLASKS_RESET"] = {
     text = "Clear the flask record? (The old one is archived. Statistics are kept.)",
@@ -1099,6 +1173,7 @@ function RefreshAll()
     RefreshLog(); UpdatePanel()
     if RefreshStats then RefreshStats() end
     if RefreshOptions then RefreshOptions() end
+    if RefreshLists then RefreshLists() end
 end
 
 ---------------------------------------------------------------------
@@ -1327,14 +1402,14 @@ end
 
 -- Debug and Statistics buttons in the main window's title bar
 local dbgOpen = CreateFrame("Button", nil, logFrame, "UIPanelButtonTemplate")
-dbgOpen:SetSize(64, 20)
-dbgOpen:SetPoint("TOPLEFT", logFrame, "TOPLEFT", 150, -36)
+dbgOpen:SetSize(88, 20)
+dbgOpen:SetPoint("TOPLEFT", logFrame, "TOPLEFT", 198, -36)
 dbgOpen:SetText("Debug")
 dbgOpen:SetScript("OnClick", function() ShowDebug() end)
 
 local statsOpen = CreateFrame("Button", nil, logFrame, "UIPanelButtonTemplate")
-statsOpen:SetSize(64, 20)
-statsOpen:SetPoint("TOPLEFT", logFrame, "TOPLEFT", 82, -36)
+statsOpen:SetSize(88, 20)
+statsOpen:SetPoint("TOPLEFT", logFrame, "TOPLEFT", 106, -36)
 statsOpen:SetText("Stats")
 statsOpen:SetScript("OnClick", function() ShowStats() end)
 
@@ -1430,15 +1505,131 @@ local function MakeWindow(name, w, h, title)
     return fr
 end
 
--- opacity popup (opened from the main window)
-local opacityFrame = MakeWindow("OnlyFlasksOpacity", 250, 112, "Opacity")
-opacityFrame:SetPoint("TOPRIGHT", logFrame, "TOPLEFT", 0, -36)
-MakeOpacitySlider(opacityFrame, "OnlyFlasksOpacitySliderPopup", 30, -56, 190)
-opacityFrame:SetScript("OnShow", function() SetOpacity(DB.opacity or 1) end)
+-- List windows (saved trinket mappings, group overrides): one row each, with a remove button
+local function MakeListWindow(name, title, hint, emptyText)
+    local win = MakeWindow(name, 380, 320, title)
+    local h = win:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    h:SetPoint("TOPLEFT", 16, -34); h:SetWidth(344)
+    h:SetJustifyH("LEFT"); h:SetText(hint)   -- hints use an explicit line break, no height limit, so nothing is cut off
+    win.scroll = CreateFrame("ScrollFrame", name .. "Scroll", win, "UIPanelScrollFrameTemplate")
+    win.scroll:SetPoint("TOPLEFT", 14, -68)
+    win.scroll:SetPoint("BOTTOMRIGHT", -32, 14)
+    win.content = CreateFrame("Frame", nil, win.scroll)
+    win.content:SetSize(320, 10)
+    win.scroll:SetScrollChild(win.content)
+    win.rows = {}
+    win.empty = win.content:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+    win.empty:SetPoint("TOPLEFT", 4, -4); win.empty:SetText(emptyText)
+    return win
+end
+
+local function ListRow(win, i)
+    local row = win.rows[i]
+    if row then return row end
+    row = CreateFrame("Button", nil, win.content)
+    row:SetSize(318, 20)
+    row:SetPoint("TOPLEFT", 0, -(i - 1) * 22)
+    row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    row.text:SetPoint("LEFT", 2, 0); row.text:SetWidth(170); row.text:SetJustifyH("LEFT")
+    row.value = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.value:SetPoint("LEFT", 176, 0); row.value:SetWidth(100); row.value:SetJustifyH("LEFT")
+    row.remove = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+    row.remove:SetSize(24, 18); row.remove:SetPoint("RIGHT", 0, 0); row.remove:SetText("x")
+    row:SetScript("OnEnter", function(self)
+        if self.tip then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetHyperlink(self.tip)
+            GameTooltip:Show()
+        end
+    end)
+    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    win.rows[i] = row
+    return row
+end
+
+local function FillList(win, entries)
+    for i, e in ipairs(entries) do
+        local row = ListRow(win, i)
+        row.text:SetText(e.text)
+        row.value:SetText(e.value or "")
+        row.tip = e.tip
+        row.remove:SetScript("OnClick", function() e.remove() end)
+        row:Show()
+    end
+    for i = #entries + 1, #win.rows do win.rows[i]:Hide() end
+    if #entries == 0 then win.empty:Show() else win.empty:Hide() end
+    win.content:SetHeight(math.max(#entries * 22, 10))
+end
+
+local function TrinketEntries()
+    local ids = {}
+    for id in pairs(DB.trinkets) do ids[#ids + 1] = id end
+    table.sort(ids)
+    local out = {}
+    for _, id in ipairs(ids) do
+        local key = DB.trinkets[id]
+        local _, link = GetItemInfo(id)
+        out[#out + 1] = {
+            text = link or ("item " .. id),
+            value = FLASKS[key] and FLASKS[key].short or tostring(key),
+            tip = "item:" .. id,
+            remove = function()
+                DB.trinkets[id] = nil
+                Dbg(L_INFO, "CFG", "removed the trinket mapping for item %d", id)
+                RefreshAll()
+            end,
+        }
+    end
+    return out
+end
+
+local function OverrideEntries()
+    local roster, counts = GetRoster(), Counts()
+    local names = {}
+    for n in pairs(DB.roles) do names[#names + 1] = n end
+    table.sort(names)
+    local out = {}
+    for _, n in ipairs(names) do
+        local info, c = roster[n], counts[n]
+        local class = (info and info.class) or (c and c.class)
+        out[#out + 1] = {
+            text = "|c" .. ClassHex(class) .. n .. "|r",
+            value = GROUP_LABEL[DB.roles[n]] or tostring(DB.roles[n]),
+            remove = function()
+                DB.roles[n] = nil
+                Dbg(L_INFO, "GROUP", "removed the group override for %s", n)
+                RefreshAll()
+            end,
+        }
+    end
+    return out
+end
+
+local trinketWin = MakeListWindow("OnlyFlasksTrinkets", "Saved trinket mappings",
+    "Hover a trinket for its tooltip.\nClick x to remove a mapping.", "No trinket mappings saved.")
+trinketWin:SetPoint("CENTER", UIParent, "CENTER", 40, 30)
+local roleWin = MakeListWindow("OnlyFlasksOverrides", "Group overrides",
+    "These beat Main Tank/Assist and class defaults.\nClick x to remove one.", "No group overrides.")
+roleWin:SetPoint("CENTER", UIParent, "CENTER", 80, -10)
+
+RefreshLists = function()
+    if not DB then return end
+    if trinketWin:IsShown() then FillList(trinketWin, TrinketEntries()) end
+    if roleWin:IsShown() then FillList(roleWin, OverrideEntries()) end
+end
+trinketWin:SetScript("OnShow", function() RefreshLists() end)
+roleWin:SetScript("OnShow", function() RefreshLists() end)
+
+local function ShowTrinkets(force)
+    if trinketWin:IsShown() and not force then trinketWin:Hide() else trinketWin:Show() end
+end
+local function ShowOverrides(force)
+    if roleWin:IsShown() and not force then roleWin:Hide() else roleWin:Show() end
+end
 
 -- options window
 local VERSION = GetAddOnMetadata(ADDON, "Version") or "?"
-local optionsFrame = MakeWindow("OnlyFlasksOptions", 400, 640, "OnlyFlasks options  v" .. VERSION)
+local optionsFrame = MakeWindow("OnlyFlasksOptions", 400, 676, "OnlyFlasks options  v" .. VERSION)
 optionsFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
 
 local function Header(text, y)
@@ -1531,10 +1722,13 @@ ActionButton("Print report to me", 205, -482, function() Report("self") end)
 ActionButton("Reset record", 20, -512, function() StaticPopup_Show("ONLYFLASKS_RESET") end)
 ActionButton("Clear trinket mappings", 205, -512, function() StaticPopup_Show("ONLYFLASKS_CLEAR_TRINKETS") end)
 
+ActionButton("Show trinket mappings", 20, -542, function() ShowTrinkets() end)
+ActionButton("Show group overrides", 205, -542, function() ShowOverrides() end)
+
 optionsFrame.counts = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-optionsFrame.counts:SetPoint("TOPLEFT", 20, -546)
+optionsFrame.counts:SetPoint("TOPLEFT", 20, -576)
 local help = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-help:SetPoint("TOPLEFT", 20, -566)
+help:SetPoint("TOPLEFT", 20, -598)
 help:SetWidth(360); help:SetJustifyH("LEFT")
 help:SetText("Commands: /of role <name> <tank|melee|range> sets a raider's group. " ..
     "/of trinket <item link> <rage|frost|stone> maps a trinket to a flask. " ..
@@ -1556,17 +1750,11 @@ end)
 local function ShowOptions(force)
     if optionsFrame:IsShown() and not force then optionsFrame:Hide() else optionsFrame:Show() end
 end
-local function ShowOpacity(force)
-    if opacityFrame:IsShown() and not force then opacityFrame:Hide() else opacityFrame:Show() end
-end
 
--- buttons in the main window: Options, Stats (already there), Debug (already there), Opacity
+-- Options button in the main window (Stats and Debug buttons are created above)
 local optOpen = CreateFrame("Button", nil, logFrame, "UIPanelButtonTemplate")
-optOpen:SetSize(64, 20); optOpen:SetPoint("TOPLEFT", logFrame, "TOPLEFT", 14, -36); optOpen:SetText("Options")
+optOpen:SetSize(88, 20); optOpen:SetPoint("TOPLEFT", logFrame, "TOPLEFT", 14, -36); optOpen:SetText("Options")
 optOpen:SetScript("OnClick", function() ShowOptions() end)
-local opacityOpen = CreateFrame("Button", nil, logFrame, "UIPanelButtonTemplate")
-opacityOpen:SetSize(64, 20); opacityOpen:SetPoint("TOPLEFT", logFrame, "TOPLEFT", 218, -36); opacityOpen:SetText("Opacity")
-opacityOpen:SetScript("OnClick", function() ShowOpacity() end)
 
 ---------------------------------------------------------------------
 -- Events
@@ -1782,6 +1970,12 @@ local function SlashHandler(msg)
             Print("Background opacity: " .. math.floor(DB.opacity * 100 + 0.5) .. "%")
         else Print("Usage: /of opacity <20-100>") end
 
+    elseif cmd == "trinkets" then
+        ShowTrinkets()
+
+    elseif cmd == "overrides" then
+        ShowOverrides()
+
     elseif cmd == "stats" then
         if rest:lower() == "reset" then StaticPopup_Show("ONLYFLASKS_RESET_STATS") else ShowStats() end
 
@@ -1809,11 +2003,12 @@ local function SlashHandler(msg)
         Print("/of trinket <item link> <rage|frost|stone> | trinket del <item> | trinket list")
         Print("/of learn (auto-save trinket->flask choices) | /of autogroup | /of grouponly | /of limit <1-20> | /of combine [now] | /of stats [reset]")
         Print("/of debug [on|off|level <error|info|trace>|clear|dump|echo]  (no argument opens the log window)")
-        Print("/of options (all settings in one window) | /of opacity <20-100>")
+        Print("/of options (all settings in one window) | /of opacity <20-100> | /of trinkets | /of overrides (list windows)")
     end
 end
 
 SlashCmdList["ONLYFLASKS"] = Safe("slash", function(msg)
     SlashHandler(msg)
     if RefreshOptions then RefreshOptions() end
+    if RefreshLists then RefreshLists() end
 end)

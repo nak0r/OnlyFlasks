@@ -2,6 +2,45 @@
 
 All notable changes to OnlyFlasks are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.10.4]
+
+### Fixed
+- In the roster rows, the flask icons and their counts overlapped each other. Each flask now gets more room (48 px instead of 38 px), and the name column is a little narrower to make space.
+
+## [0.10.3]
+
+### Changed
+- The flask icons in the roster rows are larger again (22 px), and they are now real icons that show the flask's tooltip when you hover them (plus how many that raider received). The count sits next to each icon as `x2`.
+- The roster list is built from separate rows instead of one block of text. It looks the same apart from the icons.
+
+## [0.10.2]
+
+### Changed
+- The flask icons in the main window's roster rows are larger (18 px instead of 14 px).
+
+### Fixed
+- The hint line at the top of the list windows was cut off with "..." instead of wrapping. Each hint is now split over two lines so the full text shows.
+
+## [0.10.1]
+
+### Changed
+- Each raider's row in the main window now shows the flasks they received as icons with a count (for example the Endless Rage icon and `x2`) instead of the flask names. The chat report still uses the names.
+
+### Fixed
+- The hint line at the top of the list windows (saved trinket mappings, group overrides) ran past the right edge of the window. It now wraps inside the window, and the list starts a little lower to make room.
+
+## [0.10.0]
+
+### Added
+- Two list windows, opened with `Show trinket mappings` and `Show group overrides` in the options window (or `/of trinkets` and `/of overrides`). Each saved entry is a row with an `x` button to remove it. Trinket rows show the flask each trinket maps to and a tooltip on hover. Override rows show the raider in class color and their group.
+
+### Changed
+- The reporting buttons at the bottom of the main window now sit to the right of a "Report" label. The Report button is renamed **Raid** and the Print button is renamed **Self**. Reset stays at the right.
+- The Options, Stats and Debug buttons in the main window are wider.
+
+### Removed
+- The Opacity button on the main window and its popup. The opacity slider remains in the options window (and `/of opacity <20-100>`).
+
 ## [0.9.0]
 
 ### Added
