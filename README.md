@@ -16,12 +16,13 @@ Built for Warmane-style raids, where raiders trade the leader a trinket (placed 
   - **Trade panel mode** (`Raid mode` by default, showing only when you are raid leader or assistant; switchable to `Always show` in options or `/of trademode`)
 - **Trinket-only hints**: only a trinket in the "will not be traded" slot counts as a hint. Any other item is ignored (the panel shows "not a trinket, ignored" and uses the group default flask).
 - **Whisper for non-trinkets**: as soon as a non-trinket item is seen in the "will not be traded" box, the raider is whispered `Please put a trinket into the "will not be traded" box to receive your flasks`. Sent once per raider per raid, regardless of trade panel mode. Turn it off in the options window or with `/of whisper`; clear the sent list with the **Clear whisper records** button or `/of whisper clear`.
+- **Announce to raid**: the **Announce to raid** button in the record window (or `/of announce`) marks you with a raid marker and posts a raid warning asking the raid to trade a trinket to you for flasks. Raid leader or assist only (you get a chat warning otherwise). Pick the marker in the options window or with `/of icon <1-8>` (default skull).
 - **One-click loading**: clicking a flask button places the remaining amount (default 2) into your side of the trade. Clicking the same button again takes those flasks back out (the button reads `Remove <item> xN` while they are in the trade).
 - **Auto split / combine**: the exact number of flasks (your flasks-per-raider setting) is split off the smallest stack that covers it into its own stack in an empty bag slot, then placed in the trade. The trade slot is checked afterwards and a warning is shown if the count is wrong. Flasks taken back out of the trade are merged into your existing stack, and partial stacks of the same flask are merged after each trade (toggle with `/of combine`).
 - **Accurate record**: a trade is logged only when "Trade complete." fires (unless recording is disabled globally or skipped via the trade panel checkbox), so cancelled trades are never counted.
 - **Record window** (`/of`): draggable, lists everyone in your party or raid by group (with collapsible `[+]` / `[-]` group headers, centered group names, and left-justified raider rows with hoverable flask icons and counts), filled in automatically when you join a group and as players join or leave. Shows how many flasks each raider has received (yellow = not all received yet, green = the full allotment, red = more than the allotment), total flasks given, how many of each flask you have on hand (with icons), and `-` / `+` buttons to set how many flasks each raider receives (1 to 20, default 2).
 - **Group-join reset prompt**: when joining a party or raid, optionally prompts to reset the character's flask record while preserving account-wide statistics.
-- **Options window** (`Options` button or `/of options`): organized under centered section headers (**Trading**, **Appearance**, **Debug**, **Data**) with trade panel mode, checkboxes (including the whisper option), flasks per raider, background opacity slider, debug settings, paired **Show** / **Clear** buttons for group overrides and trinket mappings, stack merging, statistics, reporting, record reset, and clearing whisper records.
+- **Options window** (`Options` button or `/of options`): organized under centered section headers (**Trading**, **Appearance**, **Debug**, **Data**) with trade panel mode, checkboxes (including the whisper option), the announce marker picker, flasks per raider, background opacity slider, debug settings, paired **Show** / **Clear** buttons for group overrides and trinket mappings, stack merging, statistics, reporting, record reset, and clearing whisper records.
 - **Trinket mappings and group overrides lists** (`Show trinket mappings` / `Show group overrides` in the options window, or `/of trinkets` and `/of overrides`): each saved entry in a list with an `x` button to remove it. Hover a trinket for its tooltip.
 - **Background opacity**: a slider in the options window (or `/of opacity <20-100>`). It applies to all addon windows and is saved.
 - **Groups follow the trinket**: when a trinket is placed in the "will not be traded" box, the raider's group on the roster is updated to match the flask it points to (Stoneblood = Tanks, Endless Rage = Melee, Frost Wyrm = Range). Turn off with `/of autogroup`.
@@ -59,7 +60,8 @@ Built for Warmane-style raids, where raiders trade the leader a trinket (placed 
 1. Open a trade with a raider. The OnlyFlasks panel appears next to the trade window (when you are raid leader/assistant in Raid mode, or on any eligible trade in Always show mode).
 2. Check the suggested flask (highlighted in normal button color while non-suggested flasks are grayed out), based on the trinket they offered and their group.
 3. Click the flask button to load their flasks (click it again to remove them), then press **Trade** yourself; the raider accepts on their side.
-4. Open the record window any time with `/of`, and use the buttons next to the **Report** label: **Raid** (posts to raid chat if you are leader or assist, otherwise party chat) or **Self** (your chat frame only).
+4. To ask the raid to come to you, click **Announce to raid** in the record window (raid leader or assist): you are marked with your chosen raid marker and a raid warning tells everyone to trade you a trinket for flasks.
+5. Open the record window any time with `/of`, and use the buttons next to the **Report** label: **Raid** (posts to raid chat if you are leader or assist, otherwise party chat) or **Self** (your chat frame only).
 
 ### Suggestion logic
 
@@ -115,6 +117,8 @@ With `autogroup` on (default), giving Stoneblood from a trinket hint moves that 
 | `/of trinket list` | List saved mappings |
 | `/of learn` | Toggle auto-saving trinket → flask from completed trades |
 | `/of autogroup` | Toggle auto-grouping from trinket hints |
+| `/of announce` | Mark yourself with the announce marker and post a raid warning asking raiders to trade you a trinket (raid leader or assist only) |
+| `/of icon <1-8>` | Set the announce marker: 1 star, 2 circle, 3 diamond, 4 triangle, 5 moon, 6 square, 7 cross, 8 skull (default 8) |
 | `/of whisper [clear]` | Toggle whispering raiders who put a non-trinket in the "will not be traded" box (default on). `clear` forgets who was already whispered |
 | `/of debug` | Open or close the debug log window |
 | `/of debug on\|off` | Turn info/trace logging on or off (errors are always recorded) |
@@ -161,6 +165,7 @@ Level tags are `E` (error), `I` (info), `T` (trace) and `D` (dump).
 | `PLACE` | Flask buttons: bags scanned, stacks split, trade slots used, cursor problems |
 | `HINT` | Item in the "will not be traded" slot and the flask it maps to |
 | `PANEL` | Group and suggested flask for the current trade partner |
+| `ANNOUNCE` | Raid announcements sent, or refused because you are not leader/assist |
 | `WHISPER` | Whispers sent for non-trinket items, and whisper records cleared |
 | `GROUP`, `LEARN` | Automatic group changes and learned trinket mappings |
 | `EVT` | Raw trade and roster events (trace level only) |

@@ -935,7 +935,7 @@ end
 -- Record window
 ---------------------------------------------------------------------
 local logFrame = CreateFrame("Frame", "OnlyFlasksLog", UIParent)
-logFrame:SetSize(300, 476)
+logFrame:SetSize(300, 504)
 logFrame:SetPoint("CENTER", UIParent, "CENTER", 300, 0)
 logFrame:SetMovable(true); logFrame:EnableMouse(true)
 logFrame:RegisterForDrag("LeftButton")
@@ -1023,7 +1023,7 @@ limPlus:SetScript("OnClick", function() SetLimit(DB.limit + 1) end)
 
 local scroll = CreateFrame("ScrollFrame", "OnlyFlasksLogScroll", logFrame, "UIPanelScrollFrameTemplate")
 scroll:SetPoint("TOPLEFT", 14, -218)
-scroll:SetPoint("BOTTOMRIGHT", -32, 40)
+scroll:SetPoint("BOTTOMRIGHT", -32, 68)
 local content = CreateFrame("Frame", nil, scroll)
 content:SetSize(254, 10)
 scroll:SetScrollChild(content)
@@ -1206,6 +1206,7 @@ end
 
 local function Report(chan)
     chan = chan or "self"
+    local pre = DB.reportPrefix and "OnlyFlasks: " or ""
     local groups = BuildGroups(true)
     local sent = 0
     for _, g in ipairs(GROUPS) do
@@ -1214,14 +1215,14 @@ local function Report(chan)
                 for _, key in ipairs(FLASK_ORDER) do
                     local quantity = raider.c[key] or 0
                     if quantity > 0 then
-                        Send(chan, string.format("OnlyFlasks: %s: %s x%d", FLASKS[key].name, raider.name, quantity))
+                        Send(chan, string.format("%s%s: %s x%d", pre, FLASKS[key].name, raider.name, quantity))
                         sent = sent + 1
                     end
                 end
             end
         end
     end
-    if sent == 0 then Send(chan, "OnlyFlasks: no flasks handed out yet.") end
+    if sent == 0 then Send(chan, pre .. "no flasks handed out yet.") end
 end
 
 local ReportChannel
@@ -1277,6 +1278,44 @@ local function ReportToGroup()
     Dbg(L_INFO, "REPORT", "posting report to %s", chan)
     Report(chan)
 end
+
+-- Announce: mark myself with a raid marker and ask the raid to trade a trinket to me for flasks
+local function RaidIconTag(i) return "{rt" .. i .. "}" end
+local function RaidIconTexture(i, size)
+    return string.format("|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_%d:%d|t", i, size or 16)
+end
+
+local function Announce()
+    if GetNumRaidMembers() == 0 then
+        Print("|cffff4040You must be in a raid to announce.|r")
+        return
+    end
+    if not (IsRaidLeader() or IsRaidOfficer()) then
+        Print("|cffff4040You must be raid leader or have assist to announce (marking and raid warning need it).|r")
+        Dbg(L_INFO, "ANNOUNCE", "refused: not raid leader or assistant")
+        return
+    end
+    local icon = tonumber(DB.raidIcon) or 8
+    if icon < 1 or icon > 8 then icon = 8 end
+    if GetRaidTargetIndex("player") ~= icon then SetRaidTarget("player", icon) end
+    local tag = RaidIconTag(icon)
+    local msg = string.format("%s Trade a trinket to %s %s %s for your flasks!", tag, tag, UnitName("player"), tag)
+    SendChatMessage(msg, "RAID_WARNING")
+    Dbg(L_INFO, "ANNOUNCE", "marked self with icon %d and announced to raid warning", icon)
+end
+
+local announceBtn = CreateFrame("Button", nil, logFrame, "UIPanelButtonTemplate")
+announceBtn:SetSize(272, 22); announceBtn:SetPoint("BOTTOMLEFT", 14, 40)
+announceBtn:SetText("Announce to raid")
+announceBtn:SetScript("OnClick", Safe("announce", Announce))
+announceBtn:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText("Mark yourself with " .. RaidIconTexture(tonumber(DB.raidIcon) or 8) ..
+        " and tell the raid to trade you a trinket for flasks")
+    GameTooltip:AddLine("Raid leader or assist only", 1, 1, 1)
+    GameTooltip:Show()
+end)
+announceBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
 local reportLabel = logFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 reportLabel:SetPoint("BOTTOMLEFT", 14, 17)
@@ -1853,7 +1892,7 @@ end
 
 -- options window
 local VERSION = GetAddOnMetadata(ADDON, "Version") or "?"
-local optionsFrame = MakeWindow("OnlyFlasksOptions", 400, 724, "OnlyFlasks options  v" .. VERSION)
+local optionsFrame = MakeWindow("OnlyFlasksOptions", 400, 780, "OnlyFlasks options  v" .. VERSION)
 optionsFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
 
 local function Header(text, y)
@@ -1910,10 +1949,31 @@ AddCheck("Ask to reset flask record when joining a group", -222,
 AddCheck("Whisper raiders who have no trinket in the 'do not trade' box", -248,
     function() return DB.whisperNoTrinket end, function(v) DB.whisperNoTrinket = v end)
 
+AddCheck("Prefix report lines with 'OnlyFlasks: '", -274,
+    function() return DB.reportPrefix end, function(v) DB.reportPrefix = v end)
+
+local markLabel = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+markLabel:SetPoint("TOPLEFT", 24, -306); markLabel:SetText("Announce marker:")
+local markBtns = {}
+for i = 1, 8 do
+    local b = CreateFrame("Button", nil, optionsFrame)
+    b:SetSize(22, 22); b:SetPoint("TOPLEFT", 150 + (i - 1) * 27, -302)
+    b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetAllPoints()
+    b.icon:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_" .. i)
+    b.sel = b:CreateTexture(nil, "OVERLAY"); b.sel:SetPoint("TOPLEFT", -3, 3); b.sel:SetPoint("BOTTOMRIGHT", 3, -3)
+    b.sel:SetTexture("Interface\\Buttons\\CheckButtonHilight"); b.sel:SetBlendMode("ADD")
+    b:SetScript("OnClick", function()
+        DB.raidIcon = i
+        Dbg(L_INFO, "CFG", "announce marker set to %d", i)
+        RefreshOptions()
+    end)
+    markBtns[i] = b
+end
+
 local limText = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-limText:SetPoint("TOPLEFT", 24, -282); limText:SetText("Flasks per raider:")
+limText:SetPoint("TOPLEFT", 24, -338); limText:SetText("Flasks per raider:")
 local limDown = CreateFrame("Button", nil, optionsFrame, "UIPanelButtonTemplate")
-limDown:SetSize(24, 22); limDown:SetPoint("TOPLEFT", 170, -278); limDown:SetText("-")
+limDown:SetSize(24, 22); limDown:SetPoint("TOPLEFT", 170, -334); limDown:SetText("-")
 limDown:SetScript("OnClick", function() SetLimit(DB.limit - 1) end)
 optionsFrame.limValue = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 optionsFrame.limValue:SetPoint("LEFT", limDown, "RIGHT", 0, 0)
@@ -1922,21 +1982,21 @@ local limUp = CreateFrame("Button", nil, optionsFrame, "UIPanelButtonTemplate")
 limUp:SetSize(24, 22); limUp:SetPoint("LEFT", optionsFrame.limValue, "RIGHT", 0, 0); limUp:SetText("+")
 limUp:SetScript("OnClick", function() SetLimit(DB.limit + 1) end)
 
-Header("Appearance", -312)
-MakeOpacitySlider(optionsFrame, "OnlyFlasksOpacitySliderOpt", 80, -348, 240)
+Header("Appearance", -368)
+MakeOpacitySlider(optionsFrame, "OnlyFlasksOpacitySliderOpt", 80, -404, 240)
 
-Header("Debug", -396)
-AddCheck("Debug logging (errors are always recorded)", -414,
+Header("Debug", -452)
+AddCheck("Debug logging (errors are always recorded)", -470,
     function() return DB.dbg.on end, function(v) DB.dbg.on = v end)
-AddCheck("Print log lines to the chat frame", -440,
+AddCheck("Print log lines to the chat frame", -496,
     function() return DB.dbg.echo end, function(v) DB.dbg.echo = v end)
-local lvlOpt = ActionButton("", 20, -470, function()
+local lvlOpt = ActionButton("", 20, -526, function()
     DB.dbg.level = (DB.dbg.level % 3) + 1
     RefreshOptions(); RefreshDebug()
 end, 175)
-ActionButton("Open debug log", 205, -470, function() ShowDebug(true) end, 175)
+ActionButton("Open debug log", 205, -526, function() ShowDebug(true) end, 175)
 
-Header("Data", -508)
+Header("Data", -564)
 StaticPopupDialogs["ONLYFLASKS_CLEAR_ROLES"] = {
     text = "Clear all saved group overrides? Groups will come from Main Tank/Main Assist and class defaults again.",
     button1 = YES, button2 = NO, timeout = 0, whileDead = 1, hideOnEscape = 1,
@@ -1952,25 +2012,30 @@ StaticPopupDialogs["ONLYFLASKS_CLEAR_TRINKETS"] = {
         RefreshOptions()
     end,
 }
-ActionButton("Show group overrides", 20, -528, function() ShowOverrides() end, 175)
-ActionButton("Clear group overrides", 205, -528, function() StaticPopup_Show("ONLYFLASKS_CLEAR_ROLES") end, 175)
-ActionButton("Show trinket mappings", 20, -556, function() ShowTrinkets() end, 175)
-ActionButton("Clear trinket mappings", 205, -556, function() StaticPopup_Show("ONLYFLASKS_CLEAR_TRINKETS") end, 175)
-ActionButton("Merge stacks now", 20, -584, function() ConsolidateAll(); Print("Merging partial flask stacks in your bags.") end, 175)
-ActionButton("Open statistics", 205, -584, function() ShowStats(true) end, 175)
-ActionButton("Reset statistics", 20, -612, function() StaticPopup_Show("ONLYFLASKS_RESET_STATS") end, 175)
-ActionButton("Post report to group", 205, -612, function() ReportToGroup() end, 175)
-ActionButton("Print report to me", 20, -640, function() Report("self") end, 175)
-ActionButton("Reset record", 205, -640, function() StaticPopup_Show("ONLYFLASKS_RESET") end, 175)
-ActionButton("Clear whisper records", 20, -668, function() ClearWhispered() end, 175)
+ActionButton("Show group overrides", 20, -584, function() ShowOverrides() end, 175)
+ActionButton("Clear group overrides", 205, -584, function() StaticPopup_Show("ONLYFLASKS_CLEAR_ROLES") end, 175)
+ActionButton("Show trinket mappings", 20, -612, function() ShowTrinkets() end, 175)
+ActionButton("Clear trinket mappings", 205, -612, function() StaticPopup_Show("ONLYFLASKS_CLEAR_TRINKETS") end, 175)
+ActionButton("Merge stacks now", 20, -640, function() ConsolidateAll(); Print("Merging partial flask stacks in your bags.") end, 175)
+ActionButton("Open statistics", 205, -640, function() ShowStats(true) end, 175)
+ActionButton("Reset statistics", 20, -668, function() StaticPopup_Show("ONLYFLASKS_RESET_STATS") end, 175)
+ActionButton("Post report to group", 205, -668, function() ReportToGroup() end, 175)
+ActionButton("Print report to me", 20, -696, function() Report("self") end, 175)
+ActionButton("Reset record", 205, -696, function() StaticPopup_Show("ONLYFLASKS_RESET") end, 175)
+ActionButton("Clear whisper records", 20, -724, function() ClearWhispered() end, 175)
 
 optionsFrame.counts = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-optionsFrame.counts:SetPoint("TOPLEFT", 20, -700)
+optionsFrame.counts:SetPoint("TOPLEFT", 20, -756)
 
 RefreshOptions = function()
     if not DB or not optionsFrame:IsShown() then return end
     for _, cb in ipairs(checks) do cb:SetChecked(cb.get() and true or false) end
     optionsFrame.limValue:SetText(tostring(DB.limit))
+    for i, b in ipairs(markBtns) do
+        local on = (tonumber(DB.raidIcon) or 8) == i
+        b.icon:SetAlpha(on and 1 or 0.4)
+        if on then b.sel:Show() else b.sel:Hide() end
+    end
     tradeModeButton:SetText("Trade panel mode: " .. (DB.tradeMode == "always" and "Always show" or "Raid mode"))
     lvlOpt:SetText("Debug level: " .. LEVEL_WORD[DB.dbg.level])
     optionsFrame.counts:SetText(string.format("Saved trinket mappings: %d     Saved group overrides: %d",
@@ -2049,6 +2114,8 @@ f:SetScript("OnEvent", Safe("OnEvent", function(_, event, a1, a2)
         if DB.askResetOnGroup == nil then DB.askResetOnGroup = true end
         if DB.tradeMode == nil then DB.tradeMode = "raid" end
         if DB.whisperNoTrinket == nil then DB.whisperNoTrinket = true end
+        if DB.reportPrefix == nil then DB.reportPrefix = true end
+        if not tonumber(DB.raidIcon) then DB.raidIcon = 8 end
         if ACCOUNT_DB.stats.since == nil then ACCOUNT_DB.stats.since = time() end
         if ACCOUNT_DB.stats.periods == nil then ACCOUNT_DB.stats.periods = { day = {}, week = {}, month = {}, year = {} } end
         DB.dbg = DB.dbg or {}
@@ -2282,6 +2349,19 @@ local function SlashHandler(msg)
         DB.whisperNoTrinket = not DB.whisperNoTrinket
         Print("Whisper raiders with no trinket in the box: " .. (DB.whisperNoTrinket and "ON" or "OFF"))
 
+    elseif cmd == "announce" then
+        Announce()
+
+    elseif cmd == "icon" then
+        local n = tonumber(rest)
+        if n and n >= 1 and n <= 8 then
+            DB.raidIcon = math.floor(n); Print("Announce marker: " .. RaidIconTexture(DB.raidIcon))
+        else Print("Usage: /of icon <1-8>  (1 star, 2 circle, 3 diamond, 4 triangle, 5 moon, 6 square, 7 cross, 8 skull)") end
+
+    elseif cmd == "prefix" then
+        DB.reportPrefix = not DB.reportPrefix
+        Print("Prefix report lines with 'OnlyFlasks: ': " .. (DB.reportPrefix and "ON" or "OFF"))
+
     elseif cmd == "autogroup" then
         DB.autoGroup = not DB.autoGroup
         Print("Auto-group from trinket hints: " .. (DB.autoGroup and "ON" or "OFF"))
@@ -2292,7 +2372,7 @@ local function SlashHandler(msg)
         Print("/of reset | /of limit <n> | /of role <name> <tank|melee|range>")
         Print("/of role clear [name] | /of clearroles  (clear saved group overrides)")
         Print("/of trinket <item link> <rage|frost|stone> | trinket del <item> | trinket list")
-        Print("/of learn | /of autogroup | /of grouponly | /of record | /of trademode | /of limit <1-20> | /of combine [now] | /of whisper [clear] | /of stats [reset]")
+        Print("/of learn | /of autogroup | /of grouponly | /of record | /of trademode | /of limit <1-20> | /of combine [now] | /of whisper [clear] | /of announce | /of icon <1-8> | /of prefix | /of stats [reset]")
         Print("/of debug [on|off|level <error|info|trace>|clear|dump|echo]  (no argument opens the log window)")
         Print("/of options (all settings in one window) | /of opacity <20-100> | /of trinkets | /of overrides (list windows)")
     end

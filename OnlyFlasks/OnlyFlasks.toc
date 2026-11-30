@@ -2,7 +2,7 @@
 ## Title: OnlyFlasks
 ## Notes: Helps the raid leader hand out raid flasks via trade and keeps a record.
 ## Author: you
-## Version: 0.10.7
+## Version: 0.10.8
 ## SavedVariables: OnlyFlasksDB, OnlyFlasksCharDB, OnlyFlasksAccountDB
 
 OnlyFlasks.lua

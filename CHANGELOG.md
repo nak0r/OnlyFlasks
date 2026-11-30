@@ -2,6 +2,17 @@
 
 All notable changes to OnlyFlasks are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.10.8]
+
+### Added
+- **Announce to raid**: a new **Announce to raid** button at the bottom of the roster window (also `/of announce`) marks you with a raid marker and posts a raid warning asking the raid to trade a trinket to you for flasks (`{marker} Trade a trinket to {marker} <your name> {marker} for your flasks!`).
+- **Announce marker option**: an **Announce marker** row in the options window with the 8 raid marker icons to choose from (default skull), also set with `/of icon <1-8>`.
+- Announcing is only available to the raid leader or an assistant. If you are not in a raid, or not leader/assist, a warning is printed in your chat frame and nothing is sent.
+- **Report prefix option**: a **Prefix report lines with 'OnlyFlasks: '** checkbox in the options window (default on, so reports look the same as before), also toggled with `/of prefix`. When off, the flask report lines are posted without the `OnlyFlasks: ` prefix.
+
+### Changed
+- **Window layouts**: the roster window is 28 px taller to fit the new button, and the options window is 30 px taller (754 px) to fit the marker row. The options window is a further 26 px taller (780 px) to fit the report prefix checkbox.
+
 ## [0.10.7]
 
 ### Added
