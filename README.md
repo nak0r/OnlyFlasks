@@ -26,6 +26,7 @@ Built for Warmane-style raids, where raiders trade the leader a trinket (placed 
 - **Reset with archive**: clearing the record keeps the last 10 sessions in the saved variables.
 
 ### Screenshots
+|---------|-------------|
 | Interface |
 | <p align="center">
   <img src="https://github.com/nak0r/OnlyFlasks/blob/main/screenshots/onlyflasks-main1.png" width="30%" />
