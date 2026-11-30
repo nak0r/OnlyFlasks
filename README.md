@@ -28,13 +28,11 @@ Built for Warmane-style raids, where raiders trade the leader a trinket (placed 
 ### Screenshots
 |---------|-------------|
 | Interface |
-| <p align="center">
-  <img src="https://github.com/nak0r/OnlyFlasks/blob/main/screenshots/onlyflasks-main1.png" width="30%" />
+| <img src="https://github.com/nak0r/OnlyFlasks/blob/main/screenshots/onlyflasks-main1.png" width="30%" />
   <img src="https://github.com/nak0r/OnlyFlasks/blob/main/screenshots/onlyflasks-trade.png" width="30%" />
   <img src="https://github.com/nak0r/OnlyFlasks/blob/main/screenshots/onlyflasks-stats1.png" width="30%" /> |
 | Reporting |
-| <p align="center">
-  <img src="https://github.com/nak0r/OnlyFlasks/blob/main/screenshots/onlyflasks-report1.png" width="30%" />
+| <img src="https://github.com/nak0r/OnlyFlasks/blob/main/screenshots/onlyflasks-report1.png" width="30%" />
   <img src="https://github.com/nak0r/OnlyFlasks/blob/main/screenshots/onlyflasks-report1.png" width="30%" />
   <img src="https://github.com/nak0r/OnlyFlasks/blob/main/screenshots/onlyflasks-report1.png" width="30%" /> |
   
