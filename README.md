@@ -25,6 +25,16 @@ Built for Warmane-style raids, where raiders trade the leader a trinket (placed 
 - **Reporting** with one click: raid chat if you are the raid leader or an assistant, party chat otherwise. You can also print to yourself or post to say or guild. Reports list only the raiders who have taken flasks, grouped by role, with the flask names (Endless Rage, Frost Wyrm, Stoneblood).
 - **Reset with archive**: clearing the record keeps the last 10 sessions in the saved variables.
 
+### Screenshots
+<p align="center">
+  <img src="https://github.com/nak0r/OnlyFlasks/blob/main/screenshots/onlyflasks-main1.png" width="30%" />
+  <img src="https://github.com/nak0r/OnlyFlasks/blob/main/screenshots/onlyflasks-trade.png" width="30%" />
+  <img src="https://github.com/nak0r/OnlyFlasks/blob/main/screenshots/onlyflasks-stats1.png" width="30%" />
+  <img src="https://github.com/nak0r/OnlyFlasks/blob/main/screenshots/onlyflasks-report1.png" width="30%" />
+  <img src="https://github.com/nak0r/OnlyFlasks/blob/main/screenshots/onlyflasks-report1.png" width="30%" />
+  <img src="https://github.com/nak0r/OnlyFlasks/blob/main/screenshots/onlyflasks-report1.png" width="30%" />
+</p>
+
 ### Flasks
 
 | Key | Flask | Item ID |
@@ -158,9 +168,8 @@ Level tags are `E` (error), `I` (info), `T` (trace) and `D` (dump).
 
 ## Limitations
 
-- Not tested on a live Warmane realm; written against the 3.3.5a API. If a flask button always shows `0`, verify the item IDs above against your server.
+- Written against the 3.3.5a API. If a flask button always shows `0`, verify the item IDs above against your server.
 - Trinkets with only on-use or proc text and no matching stats won't produce a hint; map them once with `/of trinket`.
-- You (the leader) are excluded from the roster and the "missing" list.
 - Over-limit flasks are allowed with Shift-click and flagged with a chat warning.
 
 ## Repository layout
