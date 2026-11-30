@@ -23,6 +23,33 @@ All notable changes to OnlyFlasks are listed here, newest first. The format foll
 ### Removed
 - Removed the slash-command help block from the bottom of the options window (available via `/of help`).
 
+## [0.10.4]
+
+### Fixed
+- In the roster rows, the flask icons and their counts overlapped each other. Each flask now gets more room (48 px instead of 38 px), and the name column is a little narrower to make space.
+
+## [0.10.3]
+
+### Changed
+- The flask icons in the roster rows are larger again (22 px), and they are now real icons that show the flask's tooltip when you hover them (plus how many that raider received). The count sits next to each icon as `x2`.
+- The roster list is built from separate rows instead of one block of text. It looks the same apart from the icons.
+
+## [0.10.2]
+
+### Changed
+- The flask icons in the main window's roster rows are larger (18 px instead of 14 px).
+
+### Fixed
+- The hint line at the top of the list windows was cut off with "..." instead of wrapping. Each hint is now split over two lines so the full text shows.
+
+## [0.10.1]
+
+### Changed
+- Each raider's row in the main window now shows the flasks they received as icons with a count (for example the Endless Rage icon and `x2`) instead of the flask names. The chat report still uses the names.
+
+### Fixed
+- The hint line at the top of the list windows (saved trinket mappings, group overrides) ran past the right edge of the window. It now wraps inside the window, and the list starts a little lower to make room.
+
 ## [0.10.0]
 
 ### Added
