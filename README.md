@@ -29,7 +29,7 @@ Built for Warmane-style raids, where raiders trade the leader a trinket (placed 
 
 | Interface | Reporting |
 |:---:|:---:|
-| <img src="https://raw.githubusercontent.com/nak0r/OnlyFlasks/main/screenshots/onlyflasks-main1.png" width="30%" /> <img src="https://raw.githubusercontent.com/nak0r/OnlyFlasks/main/screenshots/onlyflasks-trade.png" width="50%" /> <img src="https://raw.githubusercontent.com/nak0r/OnlyFlasks/main/screenshots/onlyflasks-stats1.png" width="50%" /> | <p><img src="https://raw.githubusercontent.com/nak0r/OnlyFlasks/main/screenshots/onlyflasks-report1.png" width="100%" /> <p><img src="https://raw.githubusercontent.com/nak0r/OnlyFlasks/main/screenshots/onlyflasks-report1.png" width="100%" /> <p><img src="https://raw.githubusercontent.com/nak0r/OnlyFlasks/main/screenshots/onlyflasks-report1.png" width="100%" /> |
+| <img src="https://raw.githubusercontent.com/nak0r/OnlyFlasks/main/screenshots/onlyflasks-main1.png" width="30%" /> <img src="https://raw.githubusercontent.com/nak0r/OnlyFlasks/main/screenshots/onlyflasks-trade.png" width="50%" /> <img src="https://raw.githubusercontent.com/nak0r/OnlyFlasks/main/screenshots/onlyflasks-stats1.png" width="50%" /> | <p><img src="https://raw.githubusercontent.com/nak0r/OnlyFlasks/main/screenshots/onlyflasks-report1.png" width="100%" /> <p><img src="https://raw.githubusercontent.com/nak0r/OnlyFlasks/main/screenshots/onlyflasks-report2.png" width="100%" /> <p><img src="https://raw.githubusercontent.com/nak0r/OnlyFlasks/main/screenshots/onlyflasks-report3.png" width="100%" /> |
   
 
 ### Flasks
