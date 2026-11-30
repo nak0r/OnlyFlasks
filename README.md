@@ -171,6 +171,14 @@ CHANGELOG.md
 LICENSE
 ```
 
+## Screenshots
+
+| <a href="screenshots/marketwatcher1.png"><img src="screenshots/onlyflasks-main1.png" width="200"> | <a href="screenshots/marketwatcher1.png"><img src="screenshots/onlyflasks-report1.png" width="200"> |
+
+| <a href="screenshots/marketwatcher1.png"><img src="screenshots/onlyflasks-report2.png" width="200"> | <a href="screenshots/marketwatcher1.png"><img src="screenshots/onlyflasks-report3.png" width="200"> |
+
+| <a href="screenshots/marketwatcher1.png"><img src="screenshots/onlyflasks-stats.png" width="200"> | <a href="screenshots/marketwatcher1.png"><img src="screenshots/onlyflasks-trade.png" width="200"> |
+
 ## License
 
 MIT, see [LICENSE](LICENSE).
