@@ -2,6 +2,17 @@
 
 All notable changes to OnlyFlasks are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.10.7]
+
+### Added
+- **Trinket-only hints**: only a trinket in the "will not be traded" box counts as a flask hint. Any other item is ignored: the trade panel shows "not a trinket, ignored" and the suggestion falls back to the raider's group default. Items with a saved trinket mapping are always accepted.
+- **Whisper raiders who offer a non-trinket**: as soon as a non-trinket item is detected in the "will not be traded" box, the raider is whispered `Please put a trinket into the "will not be traded" box to receive your flasks`. It is sent once per raider per raid (the list resets when you join or leave a group) and does not depend on the trade panel mode. An empty box does not trigger a whisper, and if the item is not cached yet the check retries on the next trade update (with the Trade click as a final fallback).
+- **Whisper option**: a **Whisper raiders who have no trinket in the 'do not trade' box** checkbox in the options window (default on), also toggled with `/of whisper`. Trades with players outside your group are still ignored while **Only handle trades with party/raid members** is on.
+- **Clear whisper records**: a **Clear whisper records** button in the options window and `/of whisper clear` let every raider be whispered again (useful for testing).
+
+### Changed
+- **Options window layout**: added a row for the whisper checkbox, so the sections below it moved down and the window is taller (724 px instead of 672 px).
+
 ## [0.10.6]
 
 ### Added

@@ -273,6 +273,40 @@ end
 -- Trade state
 ---------------------------------------------------------------------
 local trade = nil  -- { name, class, snapshot, hintLink, hintKey }
+
+-- Trinket-only hint box: only a trinket in the "will not be traded" slot counts as a hint.
+local WHISPER_TEXT = 'Please put a trinket into the "will not be traded" box to receive your flasks'
+local whispered = {}   -- raiders already whispered during this raid (cleared when the group is left or joined)
+
+-- true = trinket, false = something else, nil = not known yet (item not cached)
+local function IsTrinket(link)
+    if not link then return false end
+    local id = ItemID(link)
+    if id and DB.trinkets[id] then return true end   -- saved mappings are trinkets by definition
+    local equipLoc = select(9, GetItemInfo(link))
+    if equipLoc == nil then return nil end
+    return equipLoc == "INVTYPE_TRINKET"
+end
+
+local function ClearWhispered()
+    local n = 0
+    for _ in pairs(whispered) do n = n + 1 end
+    whispered = {}
+    Dbg(L_INFO, "WHISPER", "cleared whisper records (%d raider(s))", n)
+    Print("Cleared whisper records (" .. n .. " raider(s)). They can be whispered again.")
+end
+
+-- Whispers the partner (once per raider per raid) when the box holds no trinket
+local function MaybeWhisper()
+    if not trade or not trade.name or not DB.whisperNoTrinket then return end
+    if whispered[trade.name] then return end
+    local link = GetTradeTargetItemLink(TRADE_NOT_TRADED_SLOT)
+    if not link then return end                            -- empty box: no whisper
+    if IsTrinket(link) ~= false then return end            -- a trinket, or not cached yet
+    whispered[trade.name] = true
+    SendChatMessage(WHISPER_TEXT, "WHISPER", nil, trade.name)
+    Dbg(L_INFO, "WHISPER", "told %s to put a trinket in the box (%s)", trade.name, link)
+end
 local RefreshAll -- forward
 local RefreshStats -- forward
 local RefreshOptions -- forward
@@ -811,6 +845,28 @@ local function UpdatePanel()
     local link = GetTradeTargetItemLink(TRADE_NOT_TRADED_SLOT)
     local hintKey, src
     trade.hintLink, trade.hintKey = nil, nil
+    if link and IsTrinket(link) == false then
+        Dbg(L_TRACE, "HINT", "slot %d item %s is not a trinket; ignored", TRADE_NOT_TRADED_SLOT, link)
+        panel.hintBtn:Hide()
+        panel.hintText:SetText(link .. "\n|cffff6060not a trinket, ignored|r")
+        panel.hintText:ClearAllPoints()
+        panel.hintText:SetPoint("TOPLEFT", 16, -120)
+        panel.hintText:SetWidth(228)
+        link = nil
+        trade.lastHint = nil
+        hintKey = nil
+        local suggestedNT = GROUP_FLASK[group]
+        local inTradeNT = TradeFlasks()
+        for key, b in pairs(panel.flaskBtn) do
+            local n = GetItemCount(FLASKS[key].id)
+            local placed = inTradeNT[key] or 0
+            if placed > 0 then b:SetText("Remove " .. FlaskLink(key) .. " x" .. placed)
+            else b:SetText(FlaskLink(key) .. "  (" .. n .. ")") end
+            if n > 0 or placed > 0 then b:Enable() else b:Disable() end
+            SetButtonGray(b, not (key == suggestedNT or placed > 0))
+        end
+        return
+    end
     if link then
         hintKey, src = HintFromItem(link)
         trade.hintLink, trade.hintKey = link, hintKey
@@ -1797,7 +1853,7 @@ end
 
 -- options window
 local VERSION = GetAddOnMetadata(ADDON, "Version") or "?"
-local optionsFrame = MakeWindow("OnlyFlasksOptions", 400, 672, "OnlyFlasks options  v" .. VERSION)
+local optionsFrame = MakeWindow("OnlyFlasksOptions", 400, 724, "OnlyFlasks options  v" .. VERSION)
 optionsFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
 
 local function Header(text, y)
@@ -1851,11 +1907,13 @@ AddCheck("Record completed flask transactions", -196,
     function() return DB.recordTrades end, function(v) DB.recordTrades = v end)
 AddCheck("Ask to reset flask record when joining a group", -222,
     function() return DB.askResetOnGroup end, function(v) DB.askResetOnGroup = v end)
+AddCheck("Whisper raiders who have no trinket in the 'do not trade' box", -248,
+    function() return DB.whisperNoTrinket end, function(v) DB.whisperNoTrinket = v end)
 
 local limText = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-limText:SetPoint("TOPLEFT", 24, -256); limText:SetText("Flasks per raider:")
+limText:SetPoint("TOPLEFT", 24, -282); limText:SetText("Flasks per raider:")
 local limDown = CreateFrame("Button", nil, optionsFrame, "UIPanelButtonTemplate")
-limDown:SetSize(24, 22); limDown:SetPoint("TOPLEFT", 170, -252); limDown:SetText("-")
+limDown:SetSize(24, 22); limDown:SetPoint("TOPLEFT", 170, -278); limDown:SetText("-")
 limDown:SetScript("OnClick", function() SetLimit(DB.limit - 1) end)
 optionsFrame.limValue = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 optionsFrame.limValue:SetPoint("LEFT", limDown, "RIGHT", 0, 0)
@@ -1864,21 +1922,21 @@ local limUp = CreateFrame("Button", nil, optionsFrame, "UIPanelButtonTemplate")
 limUp:SetSize(24, 22); limUp:SetPoint("LEFT", optionsFrame.limValue, "RIGHT", 0, 0); limUp:SetText("+")
 limUp:SetScript("OnClick", function() SetLimit(DB.limit + 1) end)
 
-Header("Appearance", -286)
-MakeOpacitySlider(optionsFrame, "OnlyFlasksOpacitySliderOpt", 80, -322, 240)
+Header("Appearance", -312)
+MakeOpacitySlider(optionsFrame, "OnlyFlasksOpacitySliderOpt", 80, -348, 240)
 
-Header("Debug", -370)
-AddCheck("Debug logging (errors are always recorded)", -388,
+Header("Debug", -396)
+AddCheck("Debug logging (errors are always recorded)", -414,
     function() return DB.dbg.on end, function(v) DB.dbg.on = v end)
-AddCheck("Print log lines to the chat frame", -414,
+AddCheck("Print log lines to the chat frame", -440,
     function() return DB.dbg.echo end, function(v) DB.dbg.echo = v end)
-local lvlOpt = ActionButton("", 20, -444, function()
+local lvlOpt = ActionButton("", 20, -470, function()
     DB.dbg.level = (DB.dbg.level % 3) + 1
     RefreshOptions(); RefreshDebug()
 end, 175)
-ActionButton("Open debug log", 205, -444, function() ShowDebug(true) end, 175)
+ActionButton("Open debug log", 205, -470, function() ShowDebug(true) end, 175)
 
-Header("Data", -482)
+Header("Data", -508)
 StaticPopupDialogs["ONLYFLASKS_CLEAR_ROLES"] = {
     text = "Clear all saved group overrides? Groups will come from Main Tank/Main Assist and class defaults again.",
     button1 = YES, button2 = NO, timeout = 0, whileDead = 1, hideOnEscape = 1,
@@ -1894,19 +1952,20 @@ StaticPopupDialogs["ONLYFLASKS_CLEAR_TRINKETS"] = {
         RefreshOptions()
     end,
 }
-ActionButton("Show group overrides", 20, -502, function() ShowOverrides() end, 175)
-ActionButton("Clear group overrides", 205, -502, function() StaticPopup_Show("ONLYFLASKS_CLEAR_ROLES") end, 175)
-ActionButton("Show trinket mappings", 20, -530, function() ShowTrinkets() end, 175)
-ActionButton("Clear trinket mappings", 205, -530, function() StaticPopup_Show("ONLYFLASKS_CLEAR_TRINKETS") end, 175)
-ActionButton("Merge stacks now", 20, -558, function() ConsolidateAll(); Print("Merging partial flask stacks in your bags.") end, 175)
-ActionButton("Open statistics", 205, -558, function() ShowStats(true) end, 175)
-ActionButton("Reset statistics", 20, -586, function() StaticPopup_Show("ONLYFLASKS_RESET_STATS") end, 175)
-ActionButton("Post report to group", 205, -586, function() ReportToGroup() end, 175)
-ActionButton("Print report to me", 20, -614, function() Report("self") end, 175)
-ActionButton("Reset record", 205, -614, function() StaticPopup_Show("ONLYFLASKS_RESET") end, 175)
+ActionButton("Show group overrides", 20, -528, function() ShowOverrides() end, 175)
+ActionButton("Clear group overrides", 205, -528, function() StaticPopup_Show("ONLYFLASKS_CLEAR_ROLES") end, 175)
+ActionButton("Show trinket mappings", 20, -556, function() ShowTrinkets() end, 175)
+ActionButton("Clear trinket mappings", 205, -556, function() StaticPopup_Show("ONLYFLASKS_CLEAR_TRINKETS") end, 175)
+ActionButton("Merge stacks now", 20, -584, function() ConsolidateAll(); Print("Merging partial flask stacks in your bags.") end, 175)
+ActionButton("Open statistics", 205, -584, function() ShowStats(true) end, 175)
+ActionButton("Reset statistics", 20, -612, function() StaticPopup_Show("ONLYFLASKS_RESET_STATS") end, 175)
+ActionButton("Post report to group", 205, -612, function() ReportToGroup() end, 175)
+ActionButton("Print report to me", 20, -640, function() Report("self") end, 175)
+ActionButton("Reset record", 205, -640, function() StaticPopup_Show("ONLYFLASKS_RESET") end, 175)
+ActionButton("Clear whisper records", 20, -668, function() ClearWhispered() end, 175)
 
 optionsFrame.counts = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-optionsFrame.counts:SetPoint("TOPLEFT", 20, -646)
+optionsFrame.counts:SetPoint("TOPLEFT", 20, -700)
 
 RefreshOptions = function()
     if not DB or not optionsFrame:IsShown() then return end
@@ -1989,6 +2048,7 @@ f:SetScript("OnEvent", Safe("OnEvent", function(_, event, a1, a2)
         if DB.recordTrades == nil then DB.recordTrades = true end
         if DB.askResetOnGroup == nil then DB.askResetOnGroup = true end
         if DB.tradeMode == nil then DB.tradeMode = "raid" end
+        if DB.whisperNoTrinket == nil then DB.whisperNoTrinket = true end
         if ACCOUNT_DB.stats.since == nil then ACCOUNT_DB.stats.since = time() end
         if ACCOUNT_DB.stats.periods == nil then ACCOUNT_DB.stats.periods = { day = {}, week = {}, month = {}, year = {} } end
         DB.dbg = DB.dbg or {}
@@ -2039,6 +2099,7 @@ f:SetScript("OnEvent", Safe("OnEvent", function(_, event, a1, a2)
             Dbg(L_INFO, "TRADE", "accept update: player=%s target=%s", a1, a2)
             if a1 == 1 and a2 == 1 then trade.snapshot = SnapshotGiven()
             else trade.snapshot = nil end
+            if a2 == 1 then MaybeWhisper() end   -- non-trinket still in the box when they clicked Trade (fallback)
         else
             Dbg(L_ERR, "TRADE", "accept update (%s, %s) arrived with no trade state", a1, a2)
         end
@@ -2065,6 +2126,8 @@ f:SetScript("OnEvent", Safe("OnEvent", function(_, event, a1, a2)
         or event == "TRADE_PLAYER_ITEM_CHANGED" or event == "BAG_UPDATE" then
         if event == "BAG_UPDATE" and logFrame:IsShown() then UpdateOnHand() end
         if trade and panel:IsShown() then UpdatePanel() end
+        -- whisper as soon as a non-trinket shows up; later updates retry if the item was not cached yet
+        if trade and event ~= "BAG_UPDATE" then MaybeWhisper() end
 
     elseif event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
         if a1 == ADDON then Dbg(L_ERR, "BLOCKED", "%s: the game blocked the call to %s", event, tostring(a2)) end
@@ -2074,6 +2137,7 @@ f:SetScript("OnEvent", Safe("OnEvent", function(_, event, a1, a2)
         if groupedNow and not wasGrouped and DB.askResetOnGroup then
             StaticPopup_Show("ONLYFLASKS_GROUP_RESET")
         end
+        if groupedNow ~= wasGrouped then whispered = {} end   -- new raid: whisper again
         wasGrouped = groupedNow
         local rc = Len(GetRoster())
         if rc ~= lastRosterCount then
@@ -2211,6 +2275,13 @@ local function SlashHandler(msg)
         Print("Trade panel mode: " .. (DB.tradeMode == "always" and "Always show" or "Raid mode"))
         UpdatePanel()
 
+    elseif cmd == "whisper" and rest:lower() == "clear" then
+        ClearWhispered()
+
+    elseif cmd == "whisper" then
+        DB.whisperNoTrinket = not DB.whisperNoTrinket
+        Print("Whisper raiders with no trinket in the box: " .. (DB.whisperNoTrinket and "ON" or "OFF"))
+
     elseif cmd == "autogroup" then
         DB.autoGroup = not DB.autoGroup
         Print("Auto-group from trinket hints: " .. (DB.autoGroup and "ON" or "OFF"))
@@ -2221,7 +2292,7 @@ local function SlashHandler(msg)
         Print("/of reset | /of limit <n> | /of role <name> <tank|melee|range>")
         Print("/of role clear [name] | /of clearroles  (clear saved group overrides)")
         Print("/of trinket <item link> <rage|frost|stone> | trinket del <item> | trinket list")
-        Print("/of learn | /of autogroup | /of grouponly | /of record | /of trademode | /of limit <1-20> | /of combine [now] | /of stats [reset]")
+        Print("/of learn | /of autogroup | /of grouponly | /of record | /of trademode | /of limit <1-20> | /of combine [now] | /of whisper [clear] | /of stats [reset]")
         Print("/of debug [on|off|level <error|info|trace>|clear|dump|echo]  (no argument opens the log window)")
         Print("/of options (all settings in one window) | /of opacity <20-100> | /of trinkets | /of overrides (list windows)")
     end
