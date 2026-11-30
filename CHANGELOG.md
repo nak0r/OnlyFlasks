@@ -2,32 +2,26 @@
 
 All notable changes to OnlyFlasks are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
-## [0.10.4]
+## [0.10.6]
 
-### Fixed
-- In the roster rows, the flask icons and their counts overlapped each other. Each flask now gets more room (48 px instead of 38 px), and the name column is a little narrower to make space.
-
-## [0.10.3]
-
-### Changed
-- The flask icons in the roster rows are larger again (22 px), and they are now real icons that show the flask's tooltip when you hover them (plus how many that raider received). The count sits next to each icon as `x2`.
-- The roster list is built from separate rows instead of one block of text. It looks the same apart from the icons.
-
-## [0.10.2]
+### Added
+- **Statistics table**: the statistics window now displays a structured table with dedicated column headers (**Flask**, **Lifetime**, **Day**, **Week**, **Month**, **Year**) and right-aligned counts for each flask type, plus **Group** and **Self** buttons to report lifetime statistics.
+- **Trade panel controls**: added a **Do not record this transaction** checkbox on the trade panel and a **Trade panel mode** toggle (`Raid mode` for raid leader/assistants only vs. `Always show`, also via `/of trademode`).
+- **Transaction recording & group-join reset options**: added options to toggle global transaction recording (`/of record`) and prompt to reset the character's flask record when joining a party or raid.
+- **Collapsible roster groups & icon tooltips**: group headers on the record window can be clicked to collapse/expand (`[-]` / `[+]`), and each raider's received flasks display as individual icons with quantity labels and hover tooltips.
 
 ### Changed
-- The flask icons in the main window's roster rows are larger (18 px instead of 14 px).
+- **Options window layout**:
+  - Centered all section headers (**Trading**, **Appearance**, **Debug**, **Data**).
+  - Moved the **Trade panel mode** button directly underneath the **Trading** header.
+  - Placed **Clear group overrides** to the right of **Show group overrides**, and **Clear trinket mappings** to the right of **Show trinket mappings**.
+  - Fixed vertical spacing so the **Debug** and **Data** sections no longer overlap.
+- **Roster window alignment**: kept group headers centered while left-justifying group member names and counts so they no longer overlap the flask icons.
+- **Trade panel layout & count coloring**: moved the **Do not record this transaction** checkbox above the **Group** button, and matched the `Received: X/Y` count colors to the roster window (yellow below limit, green at limit, red over limit).
+- **Per-character vs. account-wide storage**: split per-character records, overrides, mappings, and settings (`OnlyFlasksCharDB`) from account-wide statistics (`OnlyFlasksAccountDB`), with automatic one-time migration from `0.10.4` and earlier.
 
-### Fixed
-- The hint line at the top of the list windows was cut off with "..." instead of wrapping. Each hint is now split over two lines so the full text shows.
-
-## [0.10.1]
-
-### Changed
-- Each raider's row in the main window now shows the flasks they received as icons with a count (for example the Endless Rage icon and `x2`) instead of the flask names. The chat report still uses the names.
-
-### Fixed
-- The hint line at the top of the list windows (saved trinket mappings, group overrides) ran past the right edge of the window. It now wraps inside the window, and the list starts a little lower to make room.
+### Removed
+- Removed the slash-command help block from the bottom of the options window (available via `/of help`).
 
 ## [0.10.0]
 

@@ -8,31 +8,33 @@ Built for Warmane-style raids, where raiders trade the leader a trinket (placed 
 
 - **Trade panel** that docks beside the trade window and shows:
   - the raider's name in class color
+  - a **Do not record this transaction** checkbox for one-off or test trades
   - their group (Tanks, Melee, Range), with a click-to-cycle button
-  - flasks received so far (e.g. `1/2`)
+  - flasks received so far (e.g. `1/2`), color-coded yellow below the allotment, green at the allotment, and red over the allotment
   - the trinket in the "will not be traded" slot, with icon, tooltip, and the flask it suggests
   - one button per flask showing the exact item link and how many you carry; the suggested flask keeps its normal color and the others are grayed out
-- **One-click loading**: clicking a flask button places the remaining amount (default 2) into your side of the trade. Clicking the same button again takes those flasks back out (the button reads "Remove ... in trade" while they are in the trade). 
+  - **Trade panel mode** (`Raid mode` by default, showing only when you are raid leader or assistant; switchable to `Always show` in options or `/of trademode`)
+- **One-click loading**: clicking a flask button places the remaining amount (default 2) into your side of the trade. Clicking the same button again takes those flasks back out (the button reads `Remove <item> xN` while they are in the trade).
 - **Auto split / combine**: the exact number of flasks (your flasks-per-raider setting) is split off the smallest stack that covers it into its own stack in an empty bag slot, then placed in the trade. The trade slot is checked afterwards and a warning is shown if the count is wrong. Flasks taken back out of the trade are merged into your existing stack, and partial stacks of the same flask are merged after each trade (toggle with `/of combine`).
-- **Accurate record**: a trade is logged only when "Trade complete." fires, so cancelled trades are never counted.
-- **Record window** (`/of`): draggable, lists everyone in your party or raid by group, filled in automatically when you join a group and as players join or leave, with how many flasks each has received (yellow = not all received yet, green = the full allotment, red = more than the allotment). The window shows the total flasks given and which, plus totals. It shows the addon version in its title and how many of each flask you have on hand (with icons), and has `-` / `+` buttons to set how many flasks each raider receives (1 to 20, default 2).
-- **Options window** (`Options` button or `/of options`): every setting in one place (checkboxes, flasks per raider, background opacity, debug settings) plus action buttons (clear overrides, merge stacks, reset record or statistics, post the report) and buttons to show your saved trinket mappings and group overrides.
+- **Accurate record**: a trade is logged only when "Trade complete." fires (unless recording is disabled globally or skipped via the trade panel checkbox), so cancelled trades are never counted.
+- **Record window** (`/of`): draggable, lists everyone in your party or raid by group (with collapsible `[+]` / `[-]` group headers, centered group names, and left-justified raider rows with hoverable flask icons and counts), filled in automatically when you join a group and as players join or leave. Shows how many flasks each raider has received (yellow = not all received yet, green = the full allotment, red = more than the allotment), total flasks given, how many of each flask you have on hand (with icons), and `-` / `+` buttons to set how many flasks each raider receives (1 to 20, default 2).
+- **Group-join reset prompt**: when joining a party or raid, optionally prompts to reset the character's flask record while preserving account-wide statistics.
+- **Options window** (`Options` button or `/of options`): organized under centered section headers (**Trading**, **Appearance**, **Debug**, **Data**) with trade panel mode, checkboxes, flasks per raider, background opacity slider, debug settings, paired **Show** / **Clear** buttons for group overrides and trinket mappings, stack merging, statistics, reporting, and record reset actions.
 - **Trinket mappings and group overrides lists** (`Show trinket mappings` / `Show group overrides` in the options window, or `/of trinkets` and `/of overrides`): each saved entry in a list with an `x` button to remove it. Hover a trinket for its tooltip.
 - **Background opacity**: a slider in the options window (or `/of opacity <20-100>`). It applies to all addon windows and is saved.
 - **Groups follow the trinket**: when a trinket is placed in the "will not be traded" box, the raider's group on the roster is updated to match the flask it points to (Stoneblood = Tanks, Endless Rage = Melee, Frost Wyrm = Range). Turn off with `/of autogroup`.
-- **Statistics window** (`Stats` button or `/of stats`): lifetime totals of flasks given by type. The record's Reset button does not clear them; use `Reset statistics` in that window or `/of stats reset`.
+- **Statistics window** (`Stats` button or `/of stats`): account-wide totals displayed in a table with columns for **Flask**, **Lifetime**, **Day**, **Week**, **Month**, and **Year**, plus buttons to report statistics to group or self. The record's Reset button does not clear them; use `Reset statistics` in that window or `/of stats reset`.
 - **Group-only**: the addon ignores trades with anyone who is not in your party or raid (toggle with `/of grouponly`).
 - **Reporting** with one click: raid chat if you are the raid leader or an assistant, party chat otherwise. You can also print to yourself or post to say or guild. Reports list only the raiders who have taken flasks, grouped by role, with the flask names (Endless Rage, Frost Wyrm, Stoneblood).
 - **Reset with archive**: clearing the record keeps the last 10 sessions in the saved variables.
 
-### Screenshots
+## Screenshots
 
 | Interface | Reporting |
 |:---:|:---:|
 | <img src="https://raw.githubusercontent.com/nak0r/OnlyFlasks/main/screenshots/onlyflasks-main1.png" width="30%" /> <img src="https://raw.githubusercontent.com/nak0r/OnlyFlasks/main/screenshots/onlyflasks-trade.png" width="50%" /> <img src="https://raw.githubusercontent.com/nak0r/OnlyFlasks/main/screenshots/onlyflasks-stats1.png" width="50%" /> | <p><img src="https://raw.githubusercontent.com/nak0r/OnlyFlasks/main/screenshots/onlyflasks-report1.png" width="100%" /> <p><img src="https://raw.githubusercontent.com/nak0r/OnlyFlasks/main/screenshots/onlyflasks-report2.png" width="100%" /> <p><img src="https://raw.githubusercontent.com/nak0r/OnlyFlasks/main/screenshots/onlyflasks-report3.png" width="100%" /> |
-  
 
-### Flasks
+## Flasks
 
 | Key | Flask | Item ID |
 |-----|-------|---------|
@@ -52,8 +54,8 @@ Built for Warmane-style raids, where raiders trade the leader a trinket (placed 
 
 ## Usage
 
-1. Open a trade with a raider. The OnlyFlasks panel appears next to the trade window.
-2. Check the suggested flask (marked `*`), based on the trinket they offered and their group.
+1. Open a trade with a raider. The OnlyFlasks panel appears next to the trade window (when you are raid leader/assistant in Raid mode, or on any eligible trade in Always show mode).
+2. Check the suggested flask (highlighted in normal button color while non-suggested flasks are grayed out), based on the trinket they offered and their group.
 3. Click the flask button to load their flasks (click it again to remove them), then press **Trade** yourself; the raider accepts on their side.
 4. Open the record window any time with `/of`, and use the buttons next to the **Report** label: **Raid** (posts to raid chat if you are leader or assist, otherwise party chat) or **Self** (your chat frame only).
 
@@ -95,12 +97,14 @@ With `autogroup` on (default), giving Stoneblood from a trinket hint moves that 
 | `/of reset` | Clear the record (the old one is archived) |
 | `/of limit <1-20>` | Flasks each raider receives (default 2). Also settable with the `-` / `+` buttons in the record window. Alias: `/of stack` |
 | `/of combine [now]` | Toggle auto-combining of partial flask stacks (default on). `now` merges them once |
-| `/of options` | Open the options window |
+| `/of options` | Open the options window (alias: `/of config`) |
 | `/of trinkets` | Open the list of saved trinket mappings (remove entries with the `x` button) |
 | `/of overrides` | Open the list of group overrides (remove entries with the `x` button) |
 | `/of opacity <20-100>` | Set the background opacity of all addon windows (percent) |
 | `/of stats [reset]` | Open the statistics window; `reset` asks to clear the statistics (the record Reset never does) |
 | `/of grouponly` | Toggle "only handle trades with party/raid members" (default on) |
+| `/of record` | Toggle recording of completed flask transactions (default on) |
+| `/of trademode` | Toggle trade panel visibility between `Raid mode` (leader/assist only) and `Always show` |
 | `/of role <name> <tank\|melee\|range>` | Force a raider into a group (`range` = Range; `heal` is accepted too) |
 | `/of role clear [name]` | Clear one raider's group override, or all overrides if no name is given |
 | `/of clearroles` | Same as `/of role clear` (accepts an optional name) |
@@ -121,7 +125,9 @@ Alias: `/onlyflasks`.
 
 ## Data
 
-Saved per account in `WTF\Account\<ACCOUNT>\SavedVariables\OnlyFlasksDB.lua`: record log, archived sessions (last 10), role overrides, trinket mappings, settings and the debug log (last 500 lines).
+Saved in `WTF\Account\<ACCOUNT>\SavedVariables\OnlyFlasksDB.lua`:
+- **Per-character (`OnlyFlasksCharDB`)**: record log, archived sessions (last 10), role overrides, trinket mappings, settings, and the debug log (last 500 lines).
+- **Account-wide (`OnlyFlasksAccountDB`)**: lifetime and periodic (day/week/month/year) flask statistics.
 
 ## Troubleshooting and debug log
 
@@ -165,8 +171,9 @@ Level tags are `E` (error), `I` (info), `T` (trace) and `D` (dump).
 
 ## Limitations
 
-- Written against the 3.3.5a API. If a flask button always shows `0`, verify the item IDs above against your server.
+- Not tested on a live Warmane realm; written against the 3.3.5a API. If a flask button always shows `0`, verify the item IDs above against your server.
 - Trinkets with only on-use or proc text and no matching stats won't produce a hint; map them once with `/of trinket`.
+- You (the leader) are excluded from the roster and the "missing" list.
 - Over-limit flasks are allowed with Shift-click and flagged with a chat warning.
 
 ## Repository layout
