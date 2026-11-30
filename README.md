@@ -173,11 +173,11 @@ LICENSE
 
 ## Screenshots
 
-| <a href="marketwatcher1.png"><img src="onlyflasks-main1.png" width="200"> | <a href="marketwatcher1.png"><img src="onlyflasks-report1.png" width="200"> |
+| <a href="marketwatcher1.png"><img src="onlyflasks-main1.png" width="200"> | <a href="marketwatcher1.png"><img src="onlyflasks-stats.png" width="200"> | <a href="marketwatcher1.png"><img src="onlyflasks-trade.png" width="200"> |
 
-| <a href="marketwatcher1.png"><img src="onlyflasks-report2.png" width="200"> | <a href="marketwatcher1.png"><img src="onlyflasks-report3.png" width="200"> |
+| <a href="marketwatcher1.png"><img src="onlyflasks-report1.png" width="200"> | <a href="marketwatcher1.png"><img src="onlyflasks-report2.png" width="200"> | <a href="marketwatcher1.png"><img src="onlyflasks-report3.png" width="200"> |
 
-| <a href="marketwatcher1.png"><img src="onlyflasks-stats.png" width="200"> | <a href="marketwatcher1.png"><img src="onlyflasks-trade.png" width="200"> |
+
 
 ## License
 
