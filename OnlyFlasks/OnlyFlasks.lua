@@ -20,6 +20,9 @@ local GROUP_LABEL = {
 -- default flask per group (the trinket hint overrides this)
 local GROUP_FLASK = { tank = "stone", melee = "rage", rangeheal = "frost" }
 
+-- the group a trinket hint points to
+local HINT_GROUP = { stone = "tank", rage = "melee", frost = "rangeheal" }
+
 -- names accepted by /of role (old names heal/range still work)
 local ROLE_ALIAS = {
     tank = "tank", tanks = "tank",
@@ -33,7 +36,7 @@ local ROLE_ALIAS = {
 local CLASS_DEFAULT = {
     WARRIOR = "melee", ROGUE = "melee", DEATHKNIGHT = "melee", HUNTER = "melee",
     MAGE = "rangeheal", WARLOCK = "rangeheal", SHAMAN = "rangeheal",
-    PRIEST = "rangeheal", PALADIN = "rangeheal", DRUID = "rangeheal",
+    PRIEST = "rangeheal", PALADIN = "melee", DRUID = "rangeheal",
 }
 
 local TRADE_NOT_TRADED_SLOT = 7  -- the "will not be traded" slot
@@ -42,6 +45,13 @@ local TRADE_NOT_TRADED_SLOT = 7  -- the "will not be traded" slot
 -- Helpers
 ---------------------------------------------------------------------
 local function Print(msg) DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99OnlyFlasks:|r " .. msg) end
+
+-- Background opacity, applied to every addon window that registers itself here
+local bgFrames = {}
+local function ApplyOpacity()
+    local a = (DB and tonumber(DB.opacity)) or 1
+    for _, fr in ipairs(bgFrames) do fr:SetBackdropColor(1, 1, 1, a) end
+end
 
 local function ClassHex(class)
     local c = class and RAID_CLASS_COLORS[class]
@@ -264,6 +274,7 @@ end
 local trade = nil  -- { name, class, snapshot, hintLink, hintKey }
 local RefreshAll -- forward
 local RefreshStats -- forward
+local RefreshOptions -- forward
 
 local function SnapshotGiven()
     local given, any = {}, false
@@ -629,6 +640,7 @@ panel:SetBackdrop({
     tile = true, tileSize = 32, edgeSize = 24,
     insets = { left = 6, right = 6, top = 6, bottom = 6 },
 })
+bgFrames[#bgFrames + 1] = panel
 panel:SetPoint("TOPLEFT", TradeFrame, "TOPRIGHT", -30, -12)
 panel:Hide()
 
@@ -763,6 +775,17 @@ local function UpdatePanel()
             Dbg(L_INFO, "HINT", "slot %d item %s -> %s (%s)",
                 TRADE_NOT_TRADED_SLOT, link, hintKey or "none", src or "no stat match, using group default")
         end
+        if hintKey and DB.autoGroup and trade.groupFromHint ~= link and GetRoster()[trade.name] then
+            trade.groupFromHint = link
+            local g = HINT_GROUP[hintKey]
+            if g and DB.roles[trade.name] ~= g then
+                DB.roles[trade.name] = g
+                group = g
+                panel.groupBtn:SetText("Group: " .. GROUP_LABEL[group] .. " (click to change)")
+                Dbg(L_INFO, "GROUP", "%s -> %s (from the trinket hint)", tostring(trade.name), g)
+                After(0.05, function() RefreshAll() end)   -- update the roster window
+            end
+        end
         local _, _, _, _, _, _, _, _, _, tex = GetItemInfo(link)
         panel.hintBtn.icon:SetTexture(tex or select(2, GetTradeTargetItemInfo(TRADE_NOT_TRADED_SLOT)))
         panel.hintBtn:Show()
@@ -812,7 +835,7 @@ end
 -- Record window
 ---------------------------------------------------------------------
 local logFrame = CreateFrame("Frame", "OnlyFlasksLog", UIParent)
-logFrame:SetSize(300, 442)
+logFrame:SetSize(300, 476)
 logFrame:SetPoint("CENTER", UIParent, "CENTER", 300, 0)
 logFrame:SetMovable(true); logFrame:EnableMouse(true)
 logFrame:RegisterForDrag("LeftButton")
@@ -825,6 +848,7 @@ logFrame:SetBackdrop({
     tile = true, tileSize = 32, edgeSize = 24,
     insets = { left = 6, right = 6, top = 6, bottom = 6 },
 })
+bgFrames[#bgFrames + 1] = logFrame
 logFrame:Hide()
 
 local lt = logFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -834,15 +858,15 @@ local closeBtn = CreateFrame("Button", nil, logFrame, "UIPanelCloseButton")
 closeBtn:SetPoint("TOPRIGHT", -2, -2)
 
 logFrame.summary = logFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-logFrame.summary:SetPoint("TOPLEFT", 16, -32)
+logFrame.summary:SetPoint("TOPLEFT", 16, -62)
 
 -- flasks on hand: one row per flask (icon, label, count), stacked vertically
 local onhandHeader = logFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-onhandHeader:SetPoint("TOPLEFT", 16, -48)
+onhandHeader:SetPoint("TOPLEFT", 16, -80)
 onhandHeader:SetText("On hand")
 logFrame.onhandRows = {}
 for i, key in ipairs(FLASK_ORDER) do
-    local y = -62 - (i - 1) * 28
+    local y = -94 - (i - 1) * 28
     local row = {}
     row.btn = CreateFrame("Button", nil, logFrame)
     row.btn:SetSize(250, 24)
@@ -885,10 +909,10 @@ local function SetLimit(n)
 end
 
 local limLabel = logFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-limLabel:SetPoint("TOPLEFT", 16, -159)
+limLabel:SetPoint("TOPLEFT", 16, -193)
 limLabel:SetText("Flasks per raider:")
 local limMinus = CreateFrame("Button", nil, logFrame, "UIPanelButtonTemplate")
-limMinus:SetSize(22, 20); limMinus:SetPoint("TOPLEFT", 120, -154); limMinus:SetText("-")
+limMinus:SetSize(22, 20); limMinus:SetPoint("TOPLEFT", 120, -188); limMinus:SetText("-")
 limMinus:SetScript("OnClick", function() SetLimit(DB.limit - 1) end)
 logFrame.limValue = logFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 logFrame.limValue:SetPoint("LEFT", limMinus, "RIGHT", 0, 0)
@@ -898,7 +922,7 @@ limPlus:SetSize(22, 20); limPlus:SetPoint("LEFT", logFrame.limValue, "RIGHT", 0,
 limPlus:SetScript("OnClick", function() SetLimit(DB.limit + 1) end)
 
 local scroll = CreateFrame("ScrollFrame", "OnlyFlasksLogScroll", logFrame, "UIPanelScrollFrameTemplate")
-scroll:SetPoint("TOPLEFT", 14, -184)
+scroll:SetPoint("TOPLEFT", 14, -218)
 scroll:SetPoint("BOTTOMRIGHT", -32, 40)
 local content = CreateFrame("Frame", nil, scroll)
 content:SetSize(245, 10)
@@ -964,7 +988,7 @@ local function RefreshLog()
         end
     end
     if total == 0 then lines[1] = "|cff999999Nobody in your party or raid yet.|r" end
-    logFrame.summary:SetText(string.format("Complete: %d/%d   Flasks given: %d", done, total, given))
+    logFrame.summary:SetText(string.format("Flasks given: %d", given))
     logFrame.limValue:SetText(tostring(DB.limit))
     UpdateOnHand()
     text:SetText(table.concat(lines, "\n"))
@@ -1071,7 +1095,11 @@ StaticPopupDialogs["ONLYFLASKS_RESET"] = {
     end,
 }
 
-function RefreshAll() RefreshLog(); UpdatePanel(); if RefreshStats then RefreshStats() end end
+function RefreshAll()
+    RefreshLog(); UpdatePanel()
+    if RefreshStats then RefreshStats() end
+    if RefreshOptions then RefreshOptions() end
+end
 
 ---------------------------------------------------------------------
 -- Debug window and environment dump
@@ -1151,6 +1179,7 @@ dbgFrame:SetBackdrop({
     tile = true, tileSize = 32, edgeSize = 24,
     insets = { left = 6, right = 6, top = 6, bottom = 6 },
 })
+bgFrames[#bgFrames + 1] = dbgFrame
 dbgFrame:Hide()
 
 local dTitle = dbgFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -1233,6 +1262,7 @@ statsFrame:SetBackdrop({
     tile = true, tileSize = 32, edgeSize = 24,
     insets = { left = 6, right = 6, top = 6, bottom = 6 },
 })
+bgFrames[#bgFrames + 1] = statsFrame
 statsFrame:Hide()
 
 local sTitle = statsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -1297,14 +1327,14 @@ end
 
 -- Debug and Statistics buttons in the main window's title bar
 local dbgOpen = CreateFrame("Button", nil, logFrame, "UIPanelButtonTemplate")
-dbgOpen:SetSize(54, 20)
-dbgOpen:SetPoint("TOPRIGHT", logFrame, "TOPRIGHT", -34, -9)
+dbgOpen:SetSize(64, 20)
+dbgOpen:SetPoint("TOPLEFT", logFrame, "TOPLEFT", 150, -36)
 dbgOpen:SetText("Debug")
 dbgOpen:SetScript("OnClick", function() ShowDebug() end)
 
 local statsOpen = CreateFrame("Button", nil, logFrame, "UIPanelButtonTemplate")
-statsOpen:SetSize(54, 20)
-statsOpen:SetPoint("TOPRIGHT", logFrame, "TOPRIGHT", -92, -9)
+statsOpen:SetSize(64, 20)
+statsOpen:SetPoint("TOPLEFT", logFrame, "TOPLEFT", 82, -36)
 statsOpen:SetText("Stats")
 statsOpen:SetScript("OnClick", function() ShowStats() end)
 
@@ -1336,6 +1366,207 @@ local function ClearRoles(arg)
     Print("Cleared " .. n .. " group override(s). Groups now come from Main Tank/Main Assist and class defaults.")
     RefreshAll()
 end
+
+---------------------------------------------------------------------
+-- Opacity popup and options window
+---------------------------------------------------------------------
+local OPACITY_MIN = 0.2
+local opacitySliders = {}
+local settingSliders = false
+
+local function SetOpacity(v)
+    v = math.max(OPACITY_MIN, math.min(1, tonumber(v) or 1))
+    v = math.floor(v * 20 + 0.5) / 20   -- steps of 5%
+    DB.opacity = v
+    ApplyOpacity()
+    settingSliders = true
+    for _, sl in ipairs(opacitySliders) do
+        sl:SetValue(v)
+        sl.valueText:SetText(math.floor(v * 100 + 0.5) .. "%")
+    end
+    settingSliders = false
+end
+
+local function MakeOpacitySlider(parent, name, x, y, width)
+    local sl = CreateFrame("Slider", name, parent, "OptionsSliderTemplate")
+    sl:SetPoint("TOPLEFT", x, y)
+    sl:SetWidth(width)
+    sl:SetMinMaxValues(OPACITY_MIN, 1)
+    sl:SetValueStep(0.05)
+    _G[name .. "Low"]:SetText("20%")
+    _G[name .. "High"]:SetText("100%")
+    _G[name .. "Text"]:SetText("Background opacity")
+    sl.valueText = sl:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    sl.valueText:SetPoint("TOP", sl, "BOTTOM", 0, -2)
+    sl:SetScript("OnValueChanged", function(self, value)
+        if settingSliders then return end
+        SetOpacity(value)
+    end)
+    opacitySliders[#opacitySliders + 1] = sl
+    return sl
+end
+
+local function MakeWindow(name, w, h, title)
+    local fr = CreateFrame("Frame", name, UIParent)
+    fr:SetSize(w, h)
+    fr:SetFrameStrata("DIALOG")
+    fr:SetMovable(true); fr:EnableMouse(true)
+    fr:RegisterForDrag("LeftButton")
+    fr:SetScript("OnDragStart", fr.StartMoving)
+    fr:SetScript("OnDragStop", fr.StopMovingOrSizing)
+    fr:SetClampedToScreen(true)
+    fr:SetBackdrop({
+        bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+        edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+        tile = true, tileSize = 32, edgeSize = 24,
+        insets = { left = 6, right = 6, top = 6, bottom = 6 },
+    })
+    bgFrames[#bgFrames + 1] = fr
+    fr:Hide()
+    local t = fr:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    t:SetPoint("TOPLEFT", 16, -14); t:SetText(title)
+    local x = CreateFrame("Button", nil, fr, "UIPanelCloseButton")
+    x:SetPoint("TOPRIGHT", -2, -2)
+    return fr
+end
+
+-- opacity popup (opened from the main window)
+local opacityFrame = MakeWindow("OnlyFlasksOpacity", 250, 112, "Opacity")
+opacityFrame:SetPoint("TOPRIGHT", logFrame, "TOPLEFT", 0, -36)
+MakeOpacitySlider(opacityFrame, "OnlyFlasksOpacitySliderPopup", 30, -56, 190)
+opacityFrame:SetScript("OnShow", function() SetOpacity(DB.opacity or 1) end)
+
+-- options window
+local VERSION = GetAddOnMetadata(ADDON, "Version") or "?"
+local optionsFrame = MakeWindow("OnlyFlasksOptions", 400, 640, "OnlyFlasks options  v" .. VERSION)
+optionsFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+
+local function Header(text, y)
+    local h = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    h:SetPoint("TOPLEFT", 20, y); h:SetText(text)
+end
+
+local checks = {}
+local function AddCheck(label, y, get, set)
+    local name = "OnlyFlasksOptCheck" .. (#checks + 1)
+    local cb = CreateFrame("CheckButton", name, optionsFrame, "UICheckButtonTemplate")
+    cb:SetSize(24, 24); cb:SetPoint("TOPLEFT", 16, y)
+    local txt = _G[name .. "Text"]
+    txt:SetText(label); txt:SetWidth(330); txt:SetJustifyH("LEFT")
+    cb:SetScript("OnClick", function(self)
+        local on = self:GetChecked() and true or false
+        set(on)
+        Dbg(L_INFO, "CFG", "option '%s' set to %s", label, on and "on" or "off")
+        RefreshOptions()
+    end)
+    cb.get = get
+    checks[#checks + 1] = cb
+end
+
+local function ActionButton(label, x, y, fn, w)
+    local b = CreateFrame("Button", nil, optionsFrame, "UIPanelButtonTemplate")
+    b:SetSize(w or 170, 24); b:SetPoint("TOPLEFT", x, y); b:SetText(label)
+    b:SetScript("OnClick", fn)
+    return b
+end
+
+Header("Trading", -42)
+AddCheck("Only handle trades with party/raid members", -60,
+    function() return DB.groupOnly end, function(v) DB.groupOnly = v end)
+AddCheck("Set raider groups from trinket hints and flasks given", -86,
+    function() return DB.autoGroup end, function(v) DB.autoGroup = v end)
+AddCheck("Merge partial flask stacks automatically", -112,
+    function() return DB.autoCombine end, function(v) DB.autoCombine = v end)
+AddCheck("Remember trinket choices from completed trades", -138,
+    function() return DB.learn end, function(v) DB.learn = v end)
+
+local limText = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+limText:SetPoint("TOPLEFT", 24, -174); limText:SetText("Flasks per raider:")
+local limDown = CreateFrame("Button", nil, optionsFrame, "UIPanelButtonTemplate")
+limDown:SetSize(24, 22); limDown:SetPoint("TOPLEFT", 170, -170); limDown:SetText("-")
+limDown:SetScript("OnClick", function() SetLimit(DB.limit - 1) end)
+optionsFrame.limValue = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+optionsFrame.limValue:SetPoint("LEFT", limDown, "RIGHT", 0, 0)
+optionsFrame.limValue:SetWidth(34); optionsFrame.limValue:SetJustifyH("CENTER")
+local limUp = CreateFrame("Button", nil, optionsFrame, "UIPanelButtonTemplate")
+limUp:SetSize(24, 22); limUp:SetPoint("LEFT", optionsFrame.limValue, "RIGHT", 0, 0); limUp:SetText("+")
+limUp:SetScript("OnClick", function() SetLimit(DB.limit + 1) end)
+
+Header("Appearance", -208)
+MakeOpacitySlider(optionsFrame, "OnlyFlasksOpacitySliderOpt", 30, -244, 240)
+
+Header("Debug", -292)
+AddCheck("Debug logging (errors are always recorded)", -310,
+    function() return DB.dbg.on end, function(v) DB.dbg.on = v end)
+AddCheck("Print log lines to the chat frame", -336,
+    function() return DB.dbg.echo end, function(v) DB.dbg.echo = v end)
+local lvlOpt = ActionButton("", 20, -366, function()
+    DB.dbg.level = (DB.dbg.level % 3) + 1
+    RefreshOptions(); RefreshDebug()
+end, 170)
+ActionButton("Open debug log", 205, -366, function() ShowDebug(true) end)
+
+Header("Data and actions", -402)
+StaticPopupDialogs["ONLYFLASKS_CLEAR_ROLES"] = {
+    text = "Clear all saved group overrides? Groups will come from Main Tank/Main Assist and class defaults again.",
+    button1 = YES, button2 = NO, timeout = 0, whileDead = 1, hideOnEscape = 1,
+    OnAccept = function() ClearRoles() end,
+}
+StaticPopupDialogs["ONLYFLASKS_CLEAR_TRINKETS"] = {
+    text = "Clear all saved trinket mappings?",
+    button1 = YES, button2 = NO, timeout = 0, whileDead = 1, hideOnEscape = 1,
+    OnAccept = function()
+        DB.trinkets = {}
+        Dbg(L_INFO, "CFG", "cleared all trinket mappings")
+        Print("Cleared all saved trinket mappings.")
+        RefreshOptions()
+    end,
+}
+ActionButton("Clear group overrides", 20, -422, function() StaticPopup_Show("ONLYFLASKS_CLEAR_ROLES") end)
+ActionButton("Merge stacks now", 205, -422, function() ConsolidateAll(); Print("Merging partial flask stacks in your bags.") end)
+ActionButton("Open statistics", 20, -452, function() ShowStats(true) end)
+ActionButton("Reset statistics", 205, -452, function() StaticPopup_Show("ONLYFLASKS_RESET_STATS") end)
+ActionButton("Post report to group", 20, -482, function() ReportToGroup() end)
+ActionButton("Print report to me", 205, -482, function() Report("self") end)
+ActionButton("Reset record", 20, -512, function() StaticPopup_Show("ONLYFLASKS_RESET") end)
+ActionButton("Clear trinket mappings", 205, -512, function() StaticPopup_Show("ONLYFLASKS_CLEAR_TRINKETS") end)
+
+optionsFrame.counts = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+optionsFrame.counts:SetPoint("TOPLEFT", 20, -546)
+local help = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+help:SetPoint("TOPLEFT", 20, -566)
+help:SetWidth(360); help:SetJustifyH("LEFT")
+help:SetText("Commands: /of role <name> <tank|melee|range> sets a raider's group. " ..
+    "/of trinket <item link> <rage|frost|stone> maps a trinket to a flask. " ..
+    "/of report [group|raid|party|guild|say|self] posts the report. /of help lists everything.")
+
+RefreshOptions = function()
+    if not DB or not optionsFrame:IsShown() then return end
+    for _, cb in ipairs(checks) do cb:SetChecked(cb.get() and true or false) end
+    optionsFrame.limValue:SetText(tostring(DB.limit))
+    lvlOpt:SetText("Debug level: " .. LEVEL_WORD[DB.dbg.level])
+    optionsFrame.counts:SetText(string.format("Saved trinket mappings: %d     Saved group overrides: %d",
+        Len(DB.trinkets), Len(DB.roles)))
+end
+optionsFrame:SetScript("OnShow", function()
+    SetOpacity(DB.opacity or 1)
+    RefreshOptions()
+end)
+
+local function ShowOptions(force)
+    if optionsFrame:IsShown() and not force then optionsFrame:Hide() else optionsFrame:Show() end
+end
+local function ShowOpacity(force)
+    if opacityFrame:IsShown() and not force then opacityFrame:Hide() else opacityFrame:Show() end
+end
+
+-- buttons in the main window: Options, Stats (already there), Debug (already there), Opacity
+local optOpen = CreateFrame("Button", nil, logFrame, "UIPanelButtonTemplate")
+optOpen:SetSize(64, 20); optOpen:SetPoint("TOPLEFT", logFrame, "TOPLEFT", 14, -36); optOpen:SetText("Options")
+optOpen:SetScript("OnClick", function() ShowOptions() end)
+local opacityOpen = CreateFrame("Button", nil, logFrame, "UIPanelButtonTemplate")
+opacityOpen:SetSize(64, 20); opacityOpen:SetPoint("TOPLEFT", logFrame, "TOPLEFT", 218, -36); opacityOpen:SetText("Opacity")
+opacityOpen:SetScript("OnClick", function() ShowOpacity() end)
 
 ---------------------------------------------------------------------
 -- Events
@@ -1389,6 +1620,7 @@ f:SetScript("OnEvent", Safe("OnEvent", function(_, event, a1, a2)
         if migrated > 0 or dropped > 0 then
             Dbg(L_INFO, "GROUP", "migrated %d saved override(s) to Range, dropped %d invalid", migrated, dropped)
         end
+        SetOpacity(tonumber(DB.opacity) or 1)
         Print("loaded. /of to open the record window, /of help for commands.")
 
     elseif event == "TRADE_SHOW" then
@@ -1539,6 +1771,17 @@ local function SlashHandler(msg)
         DB.learn = not DB.learn
         Print("Learning trinket->flask from completed trades: " .. (DB.learn and "ON" or "OFF"))
 
+    elseif cmd == "options" or cmd == "config" then
+        ShowOptions()
+
+    elseif cmd == "opacity" then
+        local n = tonumber(rest)
+        if n then
+            if n > 1 then n = n / 100 end
+            SetOpacity(n)
+            Print("Background opacity: " .. math.floor(DB.opacity * 100 + 0.5) .. "%")
+        else Print("Usage: /of opacity <20-100>") end
+
     elseif cmd == "stats" then
         if rest:lower() == "reset" then StaticPopup_Show("ONLYFLASKS_RESET_STATS") else ShowStats() end
 
@@ -1566,7 +1809,11 @@ local function SlashHandler(msg)
         Print("/of trinket <item link> <rage|frost|stone> | trinket del <item> | trinket list")
         Print("/of learn (auto-save trinket->flask choices) | /of autogroup | /of grouponly | /of limit <1-20> | /of combine [now] | /of stats [reset]")
         Print("/of debug [on|off|level <error|info|trace>|clear|dump|echo]  (no argument opens the log window)")
+        Print("/of options (all settings in one window) | /of opacity <20-100>")
     end
 end
 
-SlashCmdList["ONLYFLASKS"] = Safe("slash", SlashHandler)
+SlashCmdList["ONLYFLASKS"] = Safe("slash", function(msg)
+    SlashHandler(msg)
+    if RefreshOptions then RefreshOptions() end
+end)

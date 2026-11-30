@@ -2,6 +2,18 @@
 
 All notable changes to OnlyFlasks are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.9.0]
+
+### Added
+- Options window (`Options` button in the main window, or `/of options`) with every configurable setting: only-group trades, group updates from trinkets, auto-combine stacks, learning trinket choices, flasks per raider, background opacity, debug logging, debug level and echo. It also has buttons to clear group overrides, merge stacks, open the statistics and debug windows, reset the record or statistics, post or print the report, and clear saved trinket mappings.
+- Background opacity: an `Opacity` button in the main window opens a popup with a slider, the same slider is in the options window, and `/of opacity <20-100>` sets it. It applies to the roster, trade panel, statistics, debug, options and opacity windows, and is saved.
+- When a trinket is placed in the "will not be traded" box, the raider's group on the roster updates right away to match the flask it points to (Stoneblood = Tanks, Endless Rage = Melee, Frost Wyrm = Range). Uses the `/of autogroup` setting.
+
+### Changed
+- Paladins now default to Melee instead of Range.
+- The "Complete: x/x" text was removed from the main window. "Flasks given" stays.
+- The main window's buttons moved into a row under the title (Options, Stats, Debug, Opacity), and the window is a little taller.
+
 ## [0.8.0]
 
 ### Removed
