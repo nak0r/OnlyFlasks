@@ -2,7 +2,7 @@
 
 A World of Warcraft **3.3.5a (WotLK)** addon for raid leaders that speeds up handing out raid flasks via trade and keeps a record of who received what.
 
-Built for Warmane-style raids, where raiders trade the leader a trinket (placed in the "will not be traded" slot) to signal which flask they want.
+Built for guild raids where raiders trade the leader a trinket (placed in the "will not be traded" slot) to signal which flask they want.
 
 ## Features
 
@@ -186,7 +186,7 @@ Level tags are `E` (error), `I` (info), `T` (trace) and `D` (dump).
 
 ## Limitations
 
-- Not tested on a live Warmane realm; written against the 3.3.5a API. If a flask button always shows `0`, verify the item IDs above against your server.
+- Written against the 3.3.5a API. If a flask button always shows `0`, verify the item IDs above against your server.
 - Trinkets with only on-use or proc text and no matching stats won't produce a hint; map them once with `/of trinket`.
 - You (the leader) are excluded from the roster and the "missing" list.
 - Over-limit flasks are allowed with Shift-click and flagged with a chat warning.
