@@ -2,6 +2,39 @@
 
 All notable changes to OnlyFlasks are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.10.9]
+
+### Added
+- **Returned flasks**: when a raider hands flasks back in a trade, the addon now notices and takes them out of that raider's record (newest log entries first) and out of the lifetime and day/week/month/year statistics. The trade panel shows a **Returning:** line with icons and counts while it happens, and chat prints a `returned` line (for example `Name returned 1x Flask of Stoneblood  (2 -> 1/2)`). If more came back than the record showed, an orange note says so.
+- **Test mode**: `/of test` loads a fake 25-player raid with fake flask counts (in memory only, never saved, gone on `/reload`), and `/of test clear` removes it. A **Test mode** button in the options window does the same. The roster window title shows an orange `TEST DATA` tag while it is loaded, and `/of debug dump` reports it. The Raid button and `/of report raid` would post the fake names to real group chat, so use **Self** while testing.
+- **Thank raider option**: a **Thank raider** text box in the options window. When it is filled in, the announce message ends with ` Thanks <name>!`.
+- **Debug window toggle**: a **Logging: ON/OFF** button in the debug window.
+- **`/of trademode` argument**: `/of trademode [raid|group|everyone]` sets a mode directly. With no argument it still cycles. `/of grouponly` is now an alias for it.
+
+### Changed
+- **Trinket hint detection**: the hint is now the first non-empty box on the raider's side of the trade (slots 1-7) instead of only the "will not be traded" slot. A box holding one of your flasks is skipped, because that is a flask being returned. The whisper text, panel text, options label and debug dump were reworded to match. The whisper now reads `Please clear the trade window and put a trinket into the "will not be traded" box to receive your flasks`.
+- **Whispers follow the trade scope**: because the trade scope is now checked as soon as a trade opens, raiders are only whispered on trades the **Show trade panel** scope handles. Whisper records are cleared quietly (log only, no chat message) when you join or leave a group.
+- **Report format**: reports now post one line per flask, for example `Flask of Endless Rage: Name(2), Name(1)`. When nothing has been handed out yet, that message is printed to you only and is no longer sent to the channel.
+- **Backgrounds**: every window now has its own solid black background frame, so UI replacements such as ElvUI can no longer make a window transparent. Windows use the `WHITE8X8` texture instead of the dialog texture, and the opacity slider now sets the alpha of black (it previously set white).
+- **Announce message**: the closing `!` after "for your flasks" is now a `.` (a `Thanks <name>!` follows when set).
+- **Trade message logging**: only the client's own trade messages (`ERR_TRADE*`) are logged, instead of any system text containing "trade".
+- **Roster window**: raider name and count are now separate columns.
+- **Options window layout**: the window is 4 px taller (784 px). **Merge now** moved next to the merge checkbox. The saved-override and saved-trinket counts now sit directly above the buttons that open their lists.
+- **New-install defaults**: **Prefix report lines with 'OnlyFlasks: '** and **Debug logging** now default to off. Existing saved settings are not affected.
+- Reduced raid roster flask icon size (`UI.ROSTER_ICON`) from `22` to `18` in the record window.
+- Tightened vertical row spacing in the raid roster section by introducing `UI.ROW_PAD = 2` (down from `+ 4`) across row sizing and vertical layout stepping.
+- Nudged the `Flasks per raider` `-`/`+` selector buttons down by `1px` (`y = -190`) to align vertically with the `Flasks per raider:` label (`y = -193`).
+- Reduced the main record/roster window width (`logFrame`) from `384` to `324` (`UI.ROW_WIDTH` from `338` to `278`) to eliminate dead space on the right side.
+- Tightened horizontal spacing between roster flask icons from `50px` to `44px` so up to 3 flask types fit cleanly without overlapping the scrollbar.
+- Re-aligned the top bar buttons (`Options`, `Stats`, `Debug`), widened `On hand` rows to `280px`, and shifted the bottom `Reset` button to `x = 232` to match the narrower window layout.
+- Merged the `Trade panel mode` button and `Only handle trades with party/raid members` checkbox into a single 3-state `Show trade panel` button (`Raid Lead / Assist`, `Party & Raid`, `Everyone`) with a descriptive hover tooltip and unified trade logging eligibility.
+
+### Removed
+- The **Merge stacks now**, **Open statistics**, **Post report to group** and **Print report to me** buttons from the options window. Use **Merge now**, the **Stats** button, the roster window's report buttons or `/of report` instead.
+
+### Migration
+- The old `tradeMode` (`raid` / `always`) and `groupOnly` settings are converted to the new 3-state `tradeMode` on first load, and `groupOnly` is removed. `raid` becomes `raid_lead`. `always` becomes `everyone` if `groupOnly` was off, otherwise `group`.
+
 ## [0.10.8]
 
 ### Added

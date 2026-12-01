@@ -40,7 +40,9 @@ local CLASS_DEFAULT = {
     PRIEST = "rangeheal", PALADIN = "melee", DRUID = "rangeheal",
 }
 
-local TRADE_NOT_TRADED_SLOT = 7  -- the "will not be traded" slot
+local TRADE_NOT_TRADED_SLOT = 7  -- the "will not be traded" slot (the item stays with its owner)
+local TRADE_ITEM_SLOTS = 6       -- slots 1-6 are really traded
+local TRADE_NUM_SLOTS = 7        -- every slot the trade window has
 
 ---------------------------------------------------------------------
 -- Helpers
@@ -51,7 +53,26 @@ local function Print(msg) DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99OnlyFlasks:|r
 local bgFrames = {}
 local function ApplyOpacity()
     local a = (DB and tonumber(DB.opacity)) or 1
-    for _, fr in ipairs(bgFrames) do fr:SetBackdropColor(1, 1, 1, a) end
+    for _, fr in ipairs(bgFrames) do
+        -- solid black; alpha comes from the opacity slider
+        if fr.SetBackdropColor then fr:SetBackdropColor(0, 0, 0, a) end
+        if fr.solidBG then fr.solidBG.tex:SetTexture(0, 0, 0, a) end
+    end
+end
+
+-- Registers a window for the opacity slider and gives it its own solid black background.
+-- The background lives on a separate child frame (just under the window's own level), so UI
+-- replacements such as ElvUI that strip or re-skin the window's backdrop cannot make it transparent.
+local function RegisterBG(fr)
+    local bg = CreateFrame("Frame", nil, fr)
+    bg:SetPoint("TOPLEFT", fr, "TOPLEFT", 4, -4)
+    bg:SetPoint("BOTTOMRIGHT", fr, "BOTTOMRIGHT", -4, 4)
+    bg:SetFrameLevel(math.max(0, fr:GetFrameLevel() - 1))
+    bg.tex = bg:CreateTexture(nil, "BACKGROUND")
+    bg.tex:SetAllPoints(bg)
+    bg.tex:SetTexture(0, 0, 0, 1)
+    fr.solidBG = bg
+    bgFrames[#bgFrames + 1] = fr
 end
 
 local function ClassHex(class)
@@ -163,6 +184,18 @@ end
 ---------------------------------------------------------------------
 -- Roster / groups / records
 ---------------------------------------------------------------------
+-- In-memory fake raid for testing the reports (/of test). Never saved.
+-- { roster = { [name] = { class, role } }, log = { flask log entries } }
+local testData = nil
+
+-- Walks the real flask log, plus the fake one while test data is loaded
+local function ForEachLogEntry(fn)
+    for _, e in ipairs(DB.log) do fn(e) end
+    if testData then
+        for _, e in ipairs(testData.log) do fn(e) end
+    end
+end
+
 local function GetRoster()
     local list = {}
     local me = UnitName("player")
@@ -180,6 +213,11 @@ local function GetRoster()
             if name then list[name] = { class = fileName } end
         end
     end
+    if testData then
+        for name, info in pairs(testData.roster) do
+            if not list[name] and name ~= me then list[name] = info end   -- real members win over test names
+        end
+    end
     return list
 end
 
@@ -192,13 +230,13 @@ end
 
 local function Counts()
     local c = {}
-    for _, e in ipairs(DB.log) do
+    ForEachLogEntry(function(e)
         local r = c[e.name]
         if not r then r = { total = 0, rage = 0, frost = 0, stone = 0, class = e.class }; c[e.name] = r end
         r[e.flask] = (r[e.flask] or 0) + e.count
         r.total = r.total + e.count
         r.class = r.class or e.class
-    end
+    end)
     return c
 end
 
@@ -275,7 +313,7 @@ end
 local trade = nil  -- { name, class, snapshot, hintLink, hintKey }
 
 -- Trinket-only hint box: only a trinket in the "will not be traded" slot counts as a hint.
-local WHISPER_TEXT = 'Please put a trinket into the "will not be traded" box to receive your flasks'
+local WHISPER_TEXT = 'Please clear the trade window and put a trinket into the "will not be traded" box to receive your flasks'
 local whispered = {}   -- raiders already whispered during this raid (cleared when the group is left or joined)
 
 -- true = trinket, false = something else, nil = not known yet (item not cached)
@@ -288,24 +326,42 @@ local function IsTrinket(link)
     return equipLoc == "INVTYPE_TRINKET"
 end
 
-local function ClearWhispered()
+-- The partner's hint item is the first non-empty box on their side of the trade (slots 1-7).
+-- A box holding one of our flasks is skipped: that is a flask being returned, not a hint.
+-- Returns the item link (nil while the client is still loading it) and the slot number.
+local function FirstTargetTradeItem()
+    for slot = 1, TRADE_NUM_SLOTS do
+        local name = GetTradeTargetItemInfo(slot)
+        if name then
+            local link = GetTradeTargetItemLink(slot)
+            if not (link and FlaskKeyByID(ItemID(link))) then
+                return link, slot
+            end
+        end
+    end
+end
+
+-- silent = true when the group changed (joined or left): logged, but nothing printed to chat
+local function ClearWhispered(silent)
     local n = 0
     for _ in pairs(whispered) do n = n + 1 end
     whispered = {}
-    Dbg(L_INFO, "WHISPER", "cleared whisper records (%d raider(s))", n)
-    Print("Cleared whisper records (" .. n .. " raider(s)). They can be whispered again.")
+    Dbg(L_INFO, "WHISPER", "cleared whisper records (%d raider(s))%s", n, silent and " - group joined or left" or "")
+    if not silent then
+        Print("Cleared whisper records (" .. n .. " raider(s)). They can be whispered again.")
+    end
 end
 
 -- Whispers the partner (once per raider per raid) when the box holds no trinket
 local function MaybeWhisper()
     if not trade or not trade.name or not DB.whisperNoTrinket then return end
     if whispered[trade.name] then return end
-    local link = GetTradeTargetItemLink(TRADE_NOT_TRADED_SLOT)
-    if not link then return end                            -- empty box: no whisper
+    local link, slot = FirstTargetTradeItem()
+    if not link then return end                            -- nothing there yet: no whisper
     if IsTrinket(link) ~= false then return end            -- a trinket, or not cached yet
     whispered[trade.name] = true
     SendChatMessage(WHISPER_TEXT, "WHISPER", nil, trade.name)
-    Dbg(L_INFO, "WHISPER", "told %s to put a trinket in the box (%s)", trade.name, link)
+    Dbg(L_INFO, "WHISPER", "told %s to put a trinket in the box (first item, slot %d: %s)", trade.name, slot, link)
 end
 local RefreshAll -- forward
 local RefreshStats -- forward
@@ -330,6 +386,30 @@ local function SnapshotGiven()
     return any and given or nil
 end
 
+-- Flasks on the partner's side (slots 1-6; slot 7 is never traded): counts per flask
+local function TargetFlasks()
+    local counts, any = {}, false
+    for i = 1, TRADE_ITEM_SLOTS do
+        local name, _, qty = GetTradeTargetItemInfo(i)
+        if name then
+            local key = FlaskKeyByID(ItemID(GetTradeTargetItemLink(i)))
+            if key then counts[key] = (counts[key] or 0) + (qty or 1); any = true end
+        end
+    end
+    return counts, any
+end
+
+local function SnapshotReturned()
+    local counts, any = TargetFlasks()
+    if any then
+        Dbg(L_INFO, "TRADE", "snapshot of their side: returning rage=%d frost=%d stone=%d",
+            counts.rage or 0, counts.frost or 0, counts.stone or 0)
+    else
+        Dbg(L_INFO, "TRADE", "snapshot of their side: no flasks being returned")
+    end
+    return any and counts or nil
+end
+
 local function UpdatePeriodStats(stats, key, amount, stamp)
     stamp = stamp or time()
     stats.periods = stats.periods or { day = {}, week = {}, month = {}, year = {} }
@@ -346,65 +426,130 @@ local function UpdatePeriodStats(stats, key, amount, stamp)
     end
 end
 
+-- Backs flasks out of the period statistics at the time they were originally recorded
+local function ReversePeriodStats(stats, key, amount, stamp)
+    if not stats.periods then return end
+    local buckets = {
+        day = date("%Y-%m-%d", stamp), week = date("%Y-W%W", stamp),
+        month = date("%Y-%m", stamp), year = date("%Y", stamp),
+    }
+    for period, bucket in pairs(buckets) do
+        local counts = stats.periods[period] and stats.periods[period][bucket]
+        if counts and counts[key] then counts[key] = math.max(0, counts[key] - amount) end
+    end
+end
+
+-- A raider handed flasks back: take up to n of that flask out of their record, newest entries
+-- first, and out of the statistics too. Returns how many were actually found in the record.
+local function UndoGiven(name, key, n)
+    local removed = 0
+    local since = ACCOUNT_DB.stats.since or 0
+    for i = #DB.log, 1, -1 do
+        if removed >= n then break end
+        local e = DB.log[i]
+        if e.name == name and e.flask == key and (e.count or 0) > 0 then
+            local take = math.min(e.count, n - removed)
+            e.count = e.count - take
+            removed = removed + take
+            if (e.t or 0) >= since then   -- entries from before a statistics reset are not in the statistics
+                ACCOUNT_DB.stats[key] = math.max(0, (ACCOUNT_DB.stats[key] or 0) - take)
+                ReversePeriodStats(ACCOUNT_DB.stats, key, take, e.t)
+            end
+            if e.count <= 0 then table.remove(DB.log, i) end
+        end
+    end
+    return removed
+end
+
 local function RecordTrade()
     if trade and trade.skipRecord then
         Dbg(L_INFO, "REC", "recording skipped for this trade (checkbox selected)")
-        trade.snapshot = nil
+        trade.snapshot, trade.returnSnap = nil, nil
         return
     end
     if DB and DB.recordTrades == false then
         Dbg(L_INFO, "REC", "transaction recording disabled; completed trade ignored")
-        if trade then trade.snapshot = nil end
+        if trade then trade.snapshot, trade.returnSnap = nil, nil end
         return
     end
     if not trade then
         Dbg(L_TRACE, "REC", "trade-complete message but no trade state; nothing recorded")
         return
     end
-    if not trade.snapshot then
-        Dbg(L_INFO, "REC", "trade-complete with %s but no flask snapshot; nothing recorded (normal if the message fired twice, or no flasks were given)", tostring(trade.name))
+    if not trade.snapshot and not trade.returnSnap then
+        Dbg(L_INFO, "REC", "trade-complete with %s but no flask snapshot; nothing recorded (normal if the message fired twice, or no flasks changed hands)", tostring(trade.name))
         return
     end
-    local snap, name = trade.snapshot, trade.name
-    trade.snapshot = nil
+    local snap, ret, name = trade.snapshot, trade.returnSnap, trade.name
+    trade.snapshot, trade.returnSnap = nil, nil
     local before = Received(name)
+
+    -- flasks I handed out
     local parts = {}
-    for _, key in ipairs(FLASK_ORDER) do
-        local n = snap[key]
-        if n then
-            table.insert(DB.log, {
-                t = time(), name = name, class = trade.class, flask = key, count = n,
-                hint = trade.hintLink,
-            })
-            parts[#parts + 1] = n .. "x " .. FLASKS[key].name
-            ACCOUNT_DB.stats[key] = (ACCOUNT_DB.stats[key] or 0) + n
-            UpdatePeriodStats(ACCOUNT_DB.stats, key, n)
-            -- optional learning of trinket -> flask
-            if DB.learn and trade.hintLink then
-                local id = ItemID(trade.hintLink)
-                local _, _, _, _, _, _, _, _, equipLoc = GetItemInfo(trade.hintLink)
-                if id and equipLoc == "INVTYPE_TRINKET" then
-                    DB.trinkets[id] = key
-                    Dbg(L_INFO, "LEARN", "saved trinket %d -> %s", id, key)
+    if snap then
+        for _, key in ipairs(FLASK_ORDER) do
+            local n = snap[key]
+            if n then
+                table.insert(DB.log, {
+                    t = time(), name = name, class = trade.class, flask = key, count = n,
+                    hint = trade.hintLink,
+                })
+                parts[#parts + 1] = n .. "x " .. FLASKS[key].name
+                ACCOUNT_DB.stats[key] = (ACCOUNT_DB.stats[key] or 0) + n
+                UpdatePeriodStats(ACCOUNT_DB.stats, key, n)
+                -- optional learning of trinket -> flask
+                if DB.learn and trade.hintLink then
+                    local id = ItemID(trade.hintLink)
+                    local _, _, _, _, _, _, _, _, equipLoc = GetItemInfo(trade.hintLink)
+                    if id and equipLoc == "INVTYPE_TRINKET" then
+                        DB.trinkets[id] = key
+                        Dbg(L_INFO, "LEARN", "saved trinket %d -> %s", id, key)
+                    end
                 end
-            end
-            -- a clear tank/melee flask choice from a hint fixes the raider's group
-            if trade.hintKey and DB.autoGroup then
-                local newRole
-                if key == "stone" then newRole = "tank"
-                elseif key == "rage" and trade.class ~= "HUNTER" then newRole = "melee" end
-                if newRole then
-                    DB.roles[name] = newRole
-                    Dbg(L_INFO, "GROUP", "auto-group %s -> %s (from trinket hint)", name, newRole)
+                -- a clear tank/melee flask choice from a hint fixes the raider's group
+                if trade.hintKey and DB.autoGroup then
+                    local newRole
+                    if key == "stone" then newRole = "tank"
+                    elseif key == "rage" and trade.class ~= "HUNTER" then newRole = "melee" end
+                    if newRole then
+                        DB.roles[name] = newRole
+                        Dbg(L_INFO, "GROUP", "auto-group %s -> %s (from trinket hint)", name, newRole)
+                    end
                 end
             end
         end
     end
-    Dbg(L_INFO, "REC", "recorded for %s: %s (total %d -> %d, limit %d)",
-        name, table.concat(parts, ", "), before, Received(name), DB.limit)
-    Print(name .. " received " .. table.concat(parts, ", ") .. "  (" .. (before + 0) ..
-          " -> " .. Received(name) .. "/" .. DB.limit .. ")")
-    if Received(name) > DB.limit then
+
+    -- flasks handed back to me
+    local backParts, extraParts = {}, {}
+    if ret then
+        for _, key in ipairs(FLASK_ORDER) do
+            local n = ret[key]
+            if n then
+                local removed = UndoGiven(name, key, n)
+                backParts[#backParts + 1] = n .. "x " .. FLASKS[key].name
+                if removed < n then extraParts[#extraParts + 1] = (n - removed) .. "x " .. FLASKS[key].short end
+                Dbg(L_INFO, "REC", "%s returned %d x %s: %d taken out of the record, %d were not in it",
+                    name, n, FLASKS[key].short, removed, n - removed)
+            end
+        end
+    end
+
+    local after = Received(name)
+    local lines = {}
+    if #parts > 0 then lines[#lines + 1] = name .. " received " .. table.concat(parts, ", ") end
+    if #backParts > 0 then lines[#lines + 1] = name .. " returned " .. table.concat(backParts, ", ") end
+    if #lines > 0 then
+        lines[#lines] = lines[#lines] .. "  (" .. before .. " -> " .. after .. "/" .. DB.limit .. ")"
+        for _, line in ipairs(lines) do Print(line) end
+        Dbg(L_INFO, "REC", "%s: received [%s] returned [%s] (total %d -> %d, limit %d)",
+            name, table.concat(parts, ", "), table.concat(backParts, ", "), before, after, DB.limit)
+    end
+    if #extraParts > 0 then
+        Print("|cffff9900Note:|r " .. name .. " returned " .. table.concat(extraParts, ", ") ..
+              " more than the record showed (nothing further to take out).")
+    end
+    if after > DB.limit then
         Print("|cffff4040Warning:|r " .. name .. " is now over the limit of " .. DB.limit .. ".")
     end
     RefreshAll()
@@ -698,12 +843,12 @@ local panel = CreateFrame("Frame", "OnlyFlasksTradePanel", UIParent)
 panel:SetSize(260, 278)
 panel:SetFrameStrata("DIALOG")
 panel:SetBackdrop({
-    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+    bgFile = "Interface\\Buttons\\WHITE8X8",
     edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
     tile = true, tileSize = 32, edgeSize = 24,
     insets = { left = 6, right = 6, top = 6, bottom = 6 },
 })
-bgFrames[#bgFrames + 1] = panel
+RegisterBG(panel)
 panel:SetPoint("TOPLEFT", TradeFrame, "TOPRIGHT", -30, -12)
 panel:Hide()
 
@@ -822,9 +967,38 @@ for i, key in ipairs(FLASK_ORDER) do
     panel.flaskBtn[key] = b
 end
 
+local TRADE_MODES = { "raid_lead", "group", "everyone" }
+local TRADE_MODE_LABEL = {
+    raid_lead = "Raid Lead / Assist",
+    group = "Party & Raid",
+    everyone = "Everyone",
+}
+local TRADE_MODE_TIP = {
+    raid_lead = "Only activates in a raid when you are Raid Leader or Assistant.",
+    group = "Activates when trading anyone in your party or raid, regardless of rank.",
+    everyone = "Activates on every player trade, including outside a party or raid.",
+}
+
+local function CanHandleTrade(partnerName)
+    local mode = (DB and DB.tradeMode) or "raid_lead"
+    if mode == "everyone" then
+        return true, nil
+    elseif mode == "group" then
+        if partnerName and GetRoster()[partnerName] then return true, nil end
+        return false, "partner is not in your party or raid"
+    else
+        if not (GetNumRaidMembers() > 0 and (IsRaidLeader() or IsRaidOfficer())) then
+            return false, "requires raid leader or assistant in a raid"
+        end
+        if not (partnerName and GetRoster()[partnerName]) then
+            return false, "partner is not in your raid"
+        end
+        return true, nil
+    end
+end
+
 local function UpdatePanel()
-    if not trade or (DB.tradeMode ~= "always" and
-        not (GetNumRaidMembers() > 0 and (IsRaidLeader() or IsRaidOfficer()))) then
+    if not trade or not CanHandleTrade(trade.name) then
         panel:Hide()
         return
     end
@@ -839,14 +1013,20 @@ local function UpdatePanel()
 
     -- match roster count colors: red if over limit, green at limit, yellow below limit
     local color = got > DB.limit and "|cffff4040" or (got == DB.limit and "|cff20ff20" or "|cffffff20")
-    panel.status:SetText("Received: " .. color .. got .. "/" .. DB.limit .. "|r")
+    local back = {}   -- flasks the partner is handing back in this trade
+    local retCounts = TargetFlasks()
+    for _, key in ipairs(FLASK_ORDER) do
+        if retCounts[key] then back[#back + 1] = "|T" .. FlaskIcon(key) .. ":14|t x" .. retCounts[key] end
+    end
+    panel.status:SetText("Received: " .. color .. got .. "/" .. DB.limit .. "|r" ..
+        (#back > 0 and ("   |cff66ccffReturning:|r " .. table.concat(back, " ")) or ""))
 
-    -- trinket hint from the "will not be traded" slot
-    local link = GetTradeTargetItemLink(TRADE_NOT_TRADED_SLOT)
+    -- trinket hint: the first non-empty box on their side (flasks they are returning are skipped)
+    local link, hintSlot = FirstTargetTradeItem()
     local hintKey, src
     trade.hintLink, trade.hintKey = nil, nil
     if link and IsTrinket(link) == false then
-        Dbg(L_TRACE, "HINT", "slot %d item %s is not a trinket; ignored", TRADE_NOT_TRADED_SLOT, link)
+        Dbg(L_TRACE, "HINT", "slot %d item %s is not a trinket; ignored", hintSlot, link)
         panel.hintBtn:Hide()
         panel.hintText:SetText(link .. "\n|cffff6060not a trinket, ignored|r")
         panel.hintText:ClearAllPoints()
@@ -873,7 +1053,7 @@ local function UpdatePanel()
         if trade.lastHint ~= link then
             trade.lastHint = link
             Dbg(L_INFO, "HINT", "slot %d item %s -> %s (%s)",
-                TRADE_NOT_TRADED_SLOT, link, hintKey or "none", src or "no stat match, using group default")
+                hintSlot, link, hintKey or "none", src or "no stat match, using group default")
         end
         if hintKey and DB.autoGroup and trade.groupFromHint ~= link and GetRoster()[trade.name] then
             trade.groupFromHint = link
@@ -887,7 +1067,7 @@ local function UpdatePanel()
             end
         end
         local _, _, _, _, _, _, _, _, _, tex = GetItemInfo(link)
-        panel.hintBtn.icon:SetTexture(tex or select(2, GetTradeTargetItemInfo(TRADE_NOT_TRADED_SLOT)))
+        panel.hintBtn.icon:SetTexture(tex or select(2, GetTradeTargetItemInfo(hintSlot)))
         panel.hintBtn:Show()
         if hintKey then
             panel.hintText:SetText(link .. "\n-> " .. FlaskLink(hintKey) .. "\n|cff999999" .. src .. "|r")
@@ -896,11 +1076,11 @@ local function UpdatePanel()
         end
     else
         if trade.lastHint then
-            Dbg(L_INFO, "HINT", "slot %d emptied", TRADE_NOT_TRADED_SLOT)
+            Dbg(L_INFO, "HINT", "hint item removed from the trade")
             trade.lastHint = nil
         end
         panel.hintBtn:Hide()
-        panel.hintText:SetText("|cff999999No hint item in the 'do not trade' box|r")
+        panel.hintText:SetText("|cff999999No hint item in the trade window|r")
         panel.hintText:ClearAllPoints()
         panel.hintText:SetPoint("TOPLEFT", 16, -120)
         panel.hintText:SetWidth(228)
@@ -935,7 +1115,7 @@ end
 -- Record window
 ---------------------------------------------------------------------
 local logFrame = CreateFrame("Frame", "OnlyFlasksLog", UIParent)
-logFrame:SetSize(300, 504)
+logFrame:SetSize(324, 504)
 logFrame:SetPoint("CENTER", UIParent, "CENTER", 300, 0)
 logFrame:SetMovable(true); logFrame:EnableMouse(true)
 logFrame:RegisterForDrag("LeftButton")
@@ -943,12 +1123,12 @@ logFrame:SetScript("OnDragStart", logFrame.StartMoving)
 logFrame:SetScript("OnDragStop", logFrame.StopMovingOrSizing)
 logFrame:SetClampedToScreen(true)
 logFrame:SetBackdrop({
-    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+    bgFile = "Interface\\Buttons\\WHITE8X8",
     edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
     tile = true, tileSize = 32, edgeSize = 24,
     insets = { left = 6, right = 6, top = 6, bottom = 6 },
 })
-bgFrames[#bgFrames + 1] = logFrame
+RegisterBG(logFrame)
 logFrame:Hide()
 
 local lt = logFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -969,7 +1149,7 @@ for i, key in ipairs(FLASK_ORDER) do
     local y = -94 - (i - 1) * 28
     local row = {}
     row.btn = CreateFrame("Button", nil, logFrame)
-    row.btn:SetSize(250, 24)
+    row.btn:SetSize(280, 24)
     row.btn:SetPoint("TOPLEFT", 16, y)
     row.btn:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -1012,7 +1192,7 @@ local limLabel = logFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSma
 limLabel:SetPoint("TOPLEFT", 16, -193)
 limLabel:SetText("Flasks per raider:")
 local limMinus = CreateFrame("Button", nil, logFrame, "UIPanelButtonTemplate")
-limMinus:SetSize(22, 20); limMinus:SetPoint("TOPLEFT", 120, -193); limMinus:SetText("-")
+limMinus:SetSize(22, 20); limMinus:SetPoint("TOPLEFT", 120, -190); limMinus:SetText("-")
 limMinus:SetScript("OnClick", function() SetLimit(DB.limit - 1) end)
 logFrame.limValue = logFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 logFrame.limValue:SetPoint("LEFT", limMinus, "RIGHT", 0, 0)
@@ -1024,11 +1204,18 @@ limPlus:SetScript("OnClick", function() SetLimit(DB.limit + 1) end)
 local scroll = CreateFrame("ScrollFrame", "OnlyFlasksLogScroll", logFrame, "UIPanelScrollFrameTemplate")
 scroll:SetPoint("TOPLEFT", 14, -218)
 scroll:SetPoint("BOTTOMRIGHT", -32, 68)
+local UI = {
+    ROW_WIDTH = 278,
+    NAME_WIDTH = 108,
+    COUNT_WIDTH = 28,
+    ROSTER_ICON = 18,
+    ROW_PAD = 2,
+}
 local content = CreateFrame("Frame", nil, scroll)
-content:SetSize(254, 10)
+content:SetSize(UI.ROW_WIDTH, 10)
 scroll:SetScrollChild(content)
 local text = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-text:SetPoint("TOPLEFT"); text:SetWidth(245); text:SetJustifyH("LEFT")
+text:SetPoint("TOPLEFT"); text:SetWidth(UI.ROW_WIDTH - 8); text:SetJustifyH("LEFT")
 text:SetSpacing(2)
 
 -- Builds the per-group data used by both the window and the report
@@ -1075,22 +1262,26 @@ local function Detail(c, icons)
 end
 
 -- Roster rows: one frame per line, so each flask icon can show the flask tooltip on hover
-local ROSTER_ICON = 22
 local rosterRows = {}
 local collapsedGroups = {}
 local function RosterRow(i)
     local row = rosterRows[i]
     if row then return row end
     row = CreateFrame("Frame", nil, content)
-    row:SetSize(254, ROSTER_ICON + 4)
+    row:SetSize(UI.ROW_WIDTH, UI.ROSTER_ICON + UI.ROW_PAD)
     row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.text:SetPoint("LEFT", 4, 0); row.text:SetWidth(102); row.text:SetJustifyH("LEFT")
+    row.text:SetPoint("LEFT", 4, 0); row.text:SetWidth(UI.NAME_WIDTH); row.text:SetJustifyH("LEFT")
+    row.count = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.count:SetPoint("LEFT", row.text, "RIGHT", 0, 0)
+    row.count:SetWidth(UI.COUNT_WIDTH)
+    row.count:SetJustifyH("LEFT")
     row:EnableMouse(true)
     row.icons = {}
+    local iconStartX = 4 + UI.NAME_WIDTH + UI.COUNT_WIDTH + 10
     for k = 1, #FLASK_ORDER do
         local b = CreateFrame("Button", nil, row)
-        b:SetSize(ROSTER_ICON, ROSTER_ICON)
-        b:SetPoint("LEFT", row, "LEFT", 110 + (k - 1) * 48, 0)   -- 48 px per flask so the count never touches the next icon
+        b:SetSize(UI.ROSTER_ICON, UI.ROSTER_ICON)
+        b:SetPoint("LEFT", row, "LEFT", iconStartX + (k - 1) * 44, 0)   -- 44 px per flask so 3 icons fit cleanly in the narrower window
         b.tex = b:CreateTexture(nil, "ARTWORK")
         b.tex:SetAllPoints(b)
         b.count = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -1113,7 +1304,7 @@ local function RefreshLog()
     if not logFrame:IsShown() then return end
     local groups = BuildGroups()
     local entries, total, given = {}, 0, 0
-    for _, e in ipairs(DB.log) do given = given + e.count end
+    ForEachLogEntry(function(e) given = given + e.count end)
     for _, g in ipairs(GROUPS) do
         local gd = 0
         for _, r in ipairs(groups[g]) do
@@ -1126,13 +1317,17 @@ local function RefreshLog()
                 local n = r.c and r.c.total or 0
                 local col = n > DB.limit and "ffff4040" or (n == DB.limit and "ff20ff20" or "ffffff20")
                 entries[#entries + 1] = {
-                    raider = r.name, c = r.c,
-                    text = string.format("|c%s%s|r  |c%s%d/%d|r", ClassHex(r.class), r.name, col, n, DB.limit),
+                    raider = r.name,
+                    c = r.c,
+                    nameText = string.format("|c%s%s|r", ClassHex(r.class), r.name),
+                    countText = string.format("|c%s%d/%d|r", col, n, DB.limit),
                 }
             end
         end
     end
     if total == 0 then entries = { { header = "|cff999999Nobody in your party or raid yet.|r" } } end
+    lt:SetText("OnlyFlasks v" .. (GetAddOnMetadata(ADDON, "Version") or "?") ..
+        (testData and "   |cffff8000TEST DATA|r" or ""))
     logFrame.summary:SetText(string.format("Flasks given: %d", given))
     logFrame.limValue:SetText(tostring(DB.limit))
     UpdateOnHand()
@@ -1146,14 +1341,19 @@ local function RefreshLog()
         if e.group then
             -- group names stay centered across the row while members justify left
             row.text:SetPoint("LEFT", 0, 0)
-            row.text:SetWidth(254)
+            row.text:SetWidth(UI.ROW_WIDTH)
             row.text:SetJustifyH("CENTER")
+            row.text:SetText(e.header)
+            row.count:SetText("")
+            row.count:Hide()
         else
             row.text:SetPoint("LEFT", 4, 0)
-            row.text:SetWidth(102)
+            row.text:SetWidth(UI.NAME_WIDTH)
             row.text:SetJustifyH("LEFT")
+            row.text:SetText(e.nameText or e.header or "")
+            row.count:SetText(e.countText or "")
+            row.count:Show()
         end
-        row.text:SetText(e.header or e.text)
         row:SetScript("OnMouseUp", e.group and function()
             collapsedGroups[e.group] = not collapsedGroups[e.group]
             RefreshLog()
@@ -1171,8 +1371,8 @@ local function RefreshLog()
                     b:Show()
                 end
             end
-            row:SetHeight(ROSTER_ICON + 4)
-            y = y + ROSTER_ICON + 4
+            row:SetHeight(UI.ROSTER_ICON + UI.ROW_PAD)
+            y = y + UI.ROSTER_ICON + UI.ROW_PAD
         else
             row:SetHeight(18)
             y = y + 18
@@ -1189,16 +1389,21 @@ logFrame:SetScript("OnShow", RefreshLog)
 -- Reporting
 ---------------------------------------------------------------------
 local function Send(chan, msg)
-    if chan == "self" then Print(msg) else SendChatMessage(msg, chan) end
+    if chan == "self" then
+        Print(msg)
+    else
+        SendChatMessage(msg, chan)
+    end
 end
 
-local function SendList(chan, prefix, items)
+local function SendList(chan, prefix, items, sep)
+    sep = sep or "; "
     local cur, has = prefix, false
     for _, it in ipairs(items) do
-        if has and #cur + #it + 2 > 240 then
+        if has and #cur + #it + #sep > 240 then
             Send(chan, cur); cur = prefix .. "(cont.) "; has = false
         end
-        cur = cur .. (has and "; " or "") .. it
+        cur = cur .. (has and sep or "") .. it
         has = true
     end
     if has then Send(chan, cur) end
@@ -1208,21 +1413,29 @@ local function Report(chan)
     chan = chan or "self"
     local pre = DB.reportPrefix and "OnlyFlasks: " or ""
     local groups = BuildGroups(true)
-    local sent = 0
+    -- one line per flask: <flask name>: <raider>(<count>), <raider>(<count>)
+    local byFlask = {}
+    for _, key in ipairs(FLASK_ORDER) do byFlask[key] = {} end
     for _, g in ipairs(GROUPS) do
         for _, raider in ipairs(groups[g]) do
             if raider.c then
                 for _, key in ipairs(FLASK_ORDER) do
                     local quantity = raider.c[key] or 0
                     if quantity > 0 then
-                        Send(chan, string.format("%s%s: %s x%d", pre, FLASKS[key].name, raider.name, quantity))
-                        sent = sent + 1
+                        table.insert(byFlask[key], raider.name .. "(" .. quantity .. ")")
                     end
                 end
             end
         end
     end
-    if sent == 0 then Send(chan, pre .. "no flasks handed out yet.") end
+    local sent = 0
+    for _, key in ipairs(FLASK_ORDER) do
+        if #byFlask[key] > 0 then
+            SendList(chan, pre .. FLASKS[key].name .. ": ", byFlask[key], ", ")
+            sent = sent + 1
+        end
+    end
+    if sent == 0 then Send("self", pre .. "no flasks handed out yet.") end
 end
 
 local ReportChannel
@@ -1299,13 +1512,17 @@ local function Announce()
     if icon < 1 or icon > 8 then icon = 8 end
     if GetRaidTargetIndex("player") ~= icon then SetRaidTarget("player", icon) end
     local tag = RaidIconTag(icon)
-    local msg = string.format("%s Trade a trinket to %s %s %s for your flasks!", tag, tag, UnitName("player"), tag)
+    local msg = string.format("%s Trade a trinket to %s %s %s for your flasks.", tag, tag, UnitName("player"), tag)
+    local thankName = (DB.thankRaider or ""):match("^%s*(.-)%s*$")
+    if thankName ~= "" then
+        msg = msg .. " Thanks " .. thankName .. "!"
+    end
     SendChatMessage(msg, "RAID_WARNING")
     Dbg(L_INFO, "ANNOUNCE", "marked self with icon %d and announced to raid warning", icon)
 end
 
 local announceBtn = CreateFrame("Button", nil, logFrame, "UIPanelButtonTemplate")
-announceBtn:SetSize(272, 22); announceBtn:SetPoint("BOTTOMLEFT", 14, 40)
+announceBtn:SetSize(156, 22); announceBtn:SetPoint("BOTTOM", logFrame, "BOTTOM", 0, 40)
 announceBtn:SetText("Announce to raid")
 announceBtn:SetScript("OnClick", Safe("announce", Announce))
 announceBtn:SetScript("OnEnter", function(self)
@@ -1336,7 +1553,7 @@ printBtn:SetScript("OnEnter", function(self)
     GameTooltip:Show()
 end)
 printBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
-MakeButton("Reset", 210, function() StaticPopup_Show("ONLYFLASKS_RESET") end)
+MakeButton("Reset", 232, function() StaticPopup_Show("ONLYFLASKS_RESET") end)
 
 StaticPopupDialogs["ONLYFLASKS_RESET"] = {
     text = "Clear the flask record? (The old one is archived. Statistics are kept.)",
@@ -1357,6 +1574,77 @@ function RefreshAll()
     if RefreshStats then RefreshStats() end
     if RefreshOptions then RefreshOptions() end
     if RefreshLists then RefreshLists() end
+end
+
+---------------------------------------------------------------------
+-- Test data: a fake 25-player raid with fake flask counts (in memory only, gone on /reload)
+---------------------------------------------------------------------
+local TEST_NAMES = {
+    "Aldwyn", "Brisa", "Caedmon", "Dorrin", "Elowen", "Fenric", "Galadrathiel", "Hestia", "Ivor",
+    "Jessamy", "Korvin", "Lysandravale", "Maelis", "Nerys", "Orrin", "Perdita", "Quillon", "Rhosyn",
+    "Soren", "Tamsin", "Ulfar", "Vesna", "Wystan", "Xandrathorne", "Yorick",
+}
+local TEST_CLASSES = { "WARRIOR", "PALADIN", "DEATHKNIGHT", "DRUID", "ROGUE", "HUNTER",
+                       "MAGE", "WARLOCK", "PRIEST", "SHAMAN" }
+
+local function LoadTestRoster()
+    testData = nil                                  -- so GetRoster() below is the real group only
+    local real, me = GetRoster(), UnitName("player")
+    local roster, log, now = {}, {}, time()
+    local limit = DB.limit
+    local none, partial, full, over = 0, 0, 0, 0
+
+    for i, name in ipairs(TEST_NAMES) do
+        if real[name] or name == me then name = name .. "Tst" end   -- never clash with a real player
+
+        local class, role
+        if i <= 3 then            -- two main tanks and a main assist, so the Tanks group is filled
+            class = ({ "WARRIOR", "PALADIN", "DRUID" })[i]
+            role = (i == 3) and "mainassist" or "maintank"
+        else
+            class = TEST_CLASSES[(i % #TEST_CLASSES) + 1]
+        end
+        roster[name] = { class = class, role = role }
+
+        -- spread the raiders over every state the report has to handle
+        local state, total = i % 5, limit
+        if state == 0 then total = 0; none = none + 1
+        elseif state == 1 then total = math.max(1, limit - 1); partial = partial + 1
+        elseif state == 4 then total = limit + 1; over = over + 1
+        else full = full + 1 end
+
+        local pref = GROUP_FLASK[GroupOf(name, class, role)]
+        local alt
+        for _, key in ipairs(FLASK_ORDER) do if key ~= pref then alt = key; break end end
+        local n = { [pref] = total }
+        if total >= 2 and i % 4 == 0 then   -- every 4th raider got two different flasks
+            n[pref] = total - 1
+            n[alt] = 1
+        end
+        for _, key in ipairs(FLASK_ORDER) do
+            if n[key] and n[key] > 0 then
+                log[#log + 1] = { t = now - math.random(60, 7200), name = name, class = class,
+                                  flask = key, count = n[key] }
+            end
+        end
+    end
+
+    testData = { roster = roster, log = log }
+    Dbg(L_INFO, "TEST", "loaded %d test raiders: %d none, %d below limit, %d at limit, %d over limit",
+        #TEST_NAMES, none, partial, full, over)
+    Print(string.format("Loaded %d fake raiders (%d with no flasks, %d below the limit, %d at it, %d over). In memory only.",
+        #TEST_NAMES, none, partial, full, over))
+    Print("|cffff8000Note:|r the Raid button and /of report post these fake names to real group chat. Use Self to keep it local. /of test clear removes them.")
+    if not logFrame:IsShown() then logFrame:Show() end
+    RefreshAll()
+end
+
+local function ClearTestRoster()
+    if not testData then Print("No test data is loaded."); return end
+    testData = nil
+    Dbg(L_INFO, "TEST", "test data cleared")
+    Print("Test data cleared.")
+    RefreshAll()
 end
 
 ---------------------------------------------------------------------
@@ -1392,12 +1680,14 @@ local function DumpEnv()
     Dbg(L_DUMP, "DUMP", "settings: limit=%d learn=%s autoGroup=%s roleOverrides=%d trinketMappings=%d archived=%d logEntries=%d",
         DB.limit, DB.learn and "on" or "off", DB.autoGroup and "on" or "off",
         Len(DB.roles), Len(DB.trinkets), #DB.history, #DB.log)
-    Dbg(L_DUMP, "DUMP", "groupOnly=%s (only trades with party/raid members are handled) autoCombine=%s",
-        DB.groupOnly and "on" or "off", DB.autoCombine and "on" or "off")
+    Dbg(L_DUMP, "DUMP", "tradeMode=%s (%s) autoCombine=%s",
+        tostring(DB.tradeMode), TRADE_MODE_LABEL[DB.tradeMode] or "unknown", DB.autoCombine and "on" or "off")
     Dbg(L_DUMP, "DUMP", "stats: endless rage=%d frost wyrm=%d stoneblood=%d",
         ACCOUNT_DB.stats.rage or 0, ACCOUNT_DB.stats.frost or 0, ACCOUNT_DB.stats.stone or 0)
     Dbg(L_DUMP, "DUMP", "record: %d raiders have received flasks; roster (excluding you): %d",
         Len(Counts()), Len(GetRoster()))
+    Dbg(L_DUMP, "DUMP", "test data: %s", testData and string.format("LOADED (%d fake raiders, %d fake log entries)",
+        Len(testData.roster), #testData.log) or "off")
     local nmt, nma, tankNames = 0, 0, {}
     for rname, info in pairs(GetRoster()) do
         if info.role == "maintank" then nmt = nmt + 1; tankNames[#tankNames + 1] = rname .. "(MT)"
@@ -1411,10 +1701,18 @@ local function DumpEnv()
     if trade then
         Dbg(L_DUMP, "DUMP", "trade open: partner=%s class=%s snapshot=%s hint=%s",
             trade.name, trade.class, trade.snapshot and "yes" or "no", trade.hintLink or "none")
-        local nm = GetTradeTargetItemInfo(TRADE_NOT_TRADED_SLOT)
-        Dbg(L_DUMP, "DUMP", "their trade slot %d contains: %s", TRADE_NOT_TRADED_SLOT, nm or "empty")
+        local items = {}
+        for i = 1, TRADE_NUM_SLOTS do
+            local nm, _, q = GetTradeTargetItemInfo(i)
+            if nm then items[#items + 1] = string.format("%d:%s x%d", i, nm, q or 1) end
+        end
+        Dbg(L_DUMP, "DUMP", "their trade slots: %s", #items > 0 and table.concat(items, ", ") or "empty")
+        local hl, hs = FirstTargetTradeItem()
+        Dbg(L_DUMP, "DUMP", "hint item (first non-empty box, flasks skipped): %s (slot %s)", hl or "none", hs or "-")
+        local rc = TargetFlasks()
+        Dbg(L_DUMP, "DUMP", "flasks they are returning: rage=%d frost=%d stone=%d", rc.rage or 0, rc.frost or 0, rc.stone or 0)
     else
-        Dbg(L_DUMP, "DUMP", "no trade open (run the dump during a trade to inspect slot %d)", TRADE_NOT_TRADED_SLOT)
+        Dbg(L_DUMP, "DUMP", "no trade open (run the dump during a trade to inspect the trade slots)")
     end
     local d = DB.dbg
     Dbg(L_DUMP, "DUMP", "logging: on=%s level=%s buffer=%d/%d echo=%s",
@@ -1432,12 +1730,12 @@ dbgFrame:SetScript("OnDragStart", dbgFrame.StartMoving)
 dbgFrame:SetScript("OnDragStop", dbgFrame.StopMovingOrSizing)
 dbgFrame:SetClampedToScreen(true)
 dbgFrame:SetBackdrop({
-    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+    bgFile = "Interface\\Buttons\\WHITE8X8",
     edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
     tile = true, tileSize = 32, edgeSize = 24,
     insets = { left = 6, right = 6, top = 6, bottom = 6 },
 })
-bgFrames[#bgFrames + 1] = dbgFrame
+RegisterBG(dbgFrame)
 dbgFrame:Hide()
 
 local dTitle = dbgFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -1459,8 +1757,10 @@ dEdit:SetWidth(500)
 dEdit:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
 dScroll:SetScrollChild(dEdit)
 
+local dbgToggleBtn   -- created below
 local function RefreshDebug()
     if not dbgFrame:IsShown() or not DB then return end
+    if dbgToggleBtn then dbgToggleBtn:SetText("Logging: " .. (DB.dbg.on and "ON" or "OFF")) end
     local buf = DB.dbg.buf
     local rows = 0
     for _, line in ipairs(buf) do rows = rows + math.ceil(#line / 90) end
@@ -1485,6 +1785,12 @@ local lvlBtn = DbgButton("", 242, 120, function(self)
     DB.dbg.on = true
     self:SetText("Level: " .. LEVEL_WORD[DB.dbg.level])
     RefreshDebug()
+end)
+dbgToggleBtn = DbgButton("", 368, 120, function()
+    DB.dbg.on = not DB.dbg.on
+    Print("Debug logging " .. (DB.dbg.on and "ON" or "OFF") .. (DB.dbg.on and "" or " (errors are still recorded)"))
+    RefreshDebug()
+    if RefreshOptions then RefreshOptions() end
 end)
 dbgFrame:SetScript("OnShow", function()
     lvlBtn:SetText("Level: " .. LEVEL_WORD[DB.dbg.level])
@@ -1515,12 +1821,12 @@ statsFrame:SetScript("OnDragStart", statsFrame.StartMoving)
 statsFrame:SetScript("OnDragStop", statsFrame.StopMovingOrSizing)
 statsFrame:SetClampedToScreen(true)
 statsFrame:SetBackdrop({
-    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+    bgFile = "Interface\\Buttons\\WHITE8X8",
     edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
     tile = true, tileSize = 32, edgeSize = 24,
     insets = { left = 6, right = 6, top = 6, bottom = 6 },
 })
-bgFrames[#bgFrames + 1] = statsFrame
+RegisterBG(statsFrame)
 statsFrame:Hide()
 
 local sTitle = statsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -1640,13 +1946,13 @@ end
 -- Debug and Statistics buttons in the main window's title bar
 local dbgOpen = CreateFrame("Button", nil, logFrame, "UIPanelButtonTemplate")
 dbgOpen:SetSize(88, 20)
-dbgOpen:SetPoint("TOPLEFT", logFrame, "TOPLEFT", 198, -36)
+dbgOpen:SetPoint("TOPLEFT", logFrame, "TOPLEFT", 208, -36)
 dbgOpen:SetText("Debug")
 dbgOpen:SetScript("OnClick", function() ShowDebug() end)
 
 local statsOpen = CreateFrame("Button", nil, logFrame, "UIPanelButtonTemplate")
 statsOpen:SetSize(88, 20)
-statsOpen:SetPoint("TOPLEFT", logFrame, "TOPLEFT", 106, -36)
+statsOpen:SetPoint("TOPLEFT", logFrame, "TOPLEFT", 112, -36)
 statsOpen:SetText("Stats")
 statsOpen:SetScript("OnClick", function() ShowStats() end)
 
@@ -1754,12 +2060,12 @@ local function MakeWindow(name, w, h, title)
     fr:SetScript("OnDragStop", fr.StopMovingOrSizing)
     fr:SetClampedToScreen(true)
     fr:SetBackdrop({
-        bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+        bgFile = "Interface\\Buttons\\WHITE8X8",
         edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
         tile = true, tileSize = 32, edgeSize = 24,
         insets = { left = 6, right = 6, top = 6, bottom = 6 },
     })
-    bgFrames[#bgFrames + 1] = fr
+    RegisterBG(fr)
     fr:Hide()
     local t = fr:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     t:SetPoint("TOPLEFT", 16, -14); t:SetText(title)
@@ -1892,7 +2198,7 @@ end
 
 -- options window
 local VERSION = GetAddOnMetadata(ADDON, "Version") or "?"
-local optionsFrame = MakeWindow("OnlyFlasksOptions", 400, 780, "OnlyFlasks options  v" .. VERSION)
+local optionsFrame = MakeWindow("OnlyFlasksOptions", 400, 784, "OnlyFlasks options  v" .. VERSION)
 optionsFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
 
 local function Header(text, y)
@@ -1928,36 +2234,54 @@ local function ActionButton(label, x, y, fn, w)
     return b
 end
 
+local function ShowTradeModeTooltip(self)
+    local mode = (DB and DB.tradeMode) or "raid_lead"
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText("Trade Panel & Logging Scope", 1, 0.82, 0)
+    GameTooltip:AddLine(TRADE_MODE_TIP[mode] or "", 1, 1, 1, true)
+    GameTooltip:AddLine("Click to cycle: Raid Lead / Assist -> Party & Raid -> Everyone.", 0.7, 0.7, 0.7, true)
+    GameTooltip:Show()
+end
+
 Header("Trading", -40)
-local tradeModeButton = ActionButton("Trade panel mode: Raid", 85, -60, function()
-    DB.tradeMode = DB.tradeMode == "raid" and "always" or "raid"
+local tradeModeButton = ActionButton("Show trade panel: Raid Lead / Assist", 50, -60, function(self)
+    local cur = DB.tradeMode or "raid_lead"
+    local nextMode = TRADE_MODES[1]
+    for i, m in ipairs(TRADE_MODES) do
+        if m == cur then nextMode = TRADE_MODES[(i % #TRADE_MODES) + 1]; break end
+    end
+    DB.tradeMode = nextMode
+    Dbg(L_INFO, "CFG", "tradeMode set to %s", nextMode)
     RefreshOptions()
     UpdatePanel()
-end, 230)
-AddCheck("Only handle trades with party/raid members", -92,
-    function() return DB.groupOnly end, function(v) DB.groupOnly = v end)
-AddCheck("Set raider groups from trinket hints and flasks given", -118,
+    if GameTooltip:IsOwned(self) then ShowTradeModeTooltip(self) end
+end, 300)
+tradeModeButton:SetScript("OnEnter", ShowTradeModeTooltip)
+tradeModeButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+AddCheck("Set raider groups from trinket hints and flasks given", -92,
     function() return DB.autoGroup end, function(v) DB.autoGroup = v end)
-AddCheck("Merge partial flask stacks automatically", -144,
+AddCheck("Merge partial flask stacks automatically", -118,
     function() return DB.autoCombine end, function(v) DB.autoCombine = v end)
-AddCheck("Remember trinket choices from completed trades", -170,
+ActionButton("Merge now", 304, -118, function() ConsolidateAll(); Print("Merging partial flask stacks in your bags.") end, 80)
+AddCheck("Remember trinket choices from completed trades", -144,
     function() return DB.learn end, function(v) DB.learn = v end)
-AddCheck("Record completed flask transactions", -196,
+AddCheck("Record completed flask transactions", -170,
     function() return DB.recordTrades end, function(v) DB.recordTrades = v end)
-AddCheck("Ask to reset flask record when joining a group", -222,
+AddCheck("Ask to reset flask record when joining a group", -196,
     function() return DB.askResetOnGroup end, function(v) DB.askResetOnGroup = v end)
-AddCheck("Whisper raiders who have no trinket in the 'do not trade' box", -248,
+AddCheck("Whisper raiders whose first trade item is not a trinket", -222,
     function() return DB.whisperNoTrinket end, function(v) DB.whisperNoTrinket = v end)
 
-AddCheck("Prefix report lines with 'OnlyFlasks: '", -274,
+AddCheck("Prefix report lines with 'OnlyFlasks: '", -248,
     function() return DB.reportPrefix end, function(v) DB.reportPrefix = v end)
 
 local markLabel = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-markLabel:SetPoint("TOPLEFT", 24, -306); markLabel:SetText("Announce marker:")
+markLabel:SetPoint("TOPLEFT", 24, -280); markLabel:SetText("Announce marker:")
 local markBtns = {}
 for i = 1, 8 do
     local b = CreateFrame("Button", nil, optionsFrame)
-    b:SetSize(22, 22); b:SetPoint("TOPLEFT", 150 + (i - 1) * 27, -302)
+    b:SetSize(22, 22); b:SetPoint("TOPLEFT", 150 + (i - 1) * 27, -276)
     b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetAllPoints()
     b.icon:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_" .. i)
     b.sel = b:CreateTexture(nil, "OVERLAY"); b.sel:SetPoint("TOPLEFT", -3, 3); b.sel:SetPoint("BOTTOMRIGHT", 3, -3)
@@ -1970,10 +2294,33 @@ for i = 1, 8 do
     markBtns[i] = b
 end
 
+local thankLabel = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+thankLabel:SetPoint("TOPLEFT", 24, -306); thankLabel:SetText("Thank raider:")
+local thankEdit = CreateFrame("EditBox", "OnlyFlasksThankRaiderEdit", optionsFrame, "InputBoxTemplate")
+thankEdit:SetSize(160, 20)
+thankEdit:SetPoint("TOPLEFT", 154, -305)
+thankEdit:SetAutoFocus(false)
+thankEdit:SetMaxLetters(40)
+thankEdit:SetScript("OnEnterPressed", function(self)
+    DB.thankRaider = (self:GetText() or ""):match("^%s*(.-)%s*$")
+    self:SetText(DB.thankRaider)
+    self:ClearFocus()
+    Dbg(L_INFO, "CFG", "thankRaider set to '%s'", DB.thankRaider)
+end)
+thankEdit:SetScript("OnEscapePressed", function(self)
+    self:SetText(DB.thankRaider or "")
+    self:ClearFocus()
+end)
+thankEdit:SetScript("OnEditFocusLost", function(self)
+    DB.thankRaider = (self:GetText() or ""):match("^%s*(.-)%s*$")
+    self:SetText(DB.thankRaider)
+end)
+
+do
 local limText = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-limText:SetPoint("TOPLEFT", 24, -338); limText:SetText("Flasks per raider:")
+limText:SetPoint("TOPLEFT", 24, -340); limText:SetText("Flasks per raider:")
 local limDown = CreateFrame("Button", nil, optionsFrame, "UIPanelButtonTemplate")
-limDown:SetSize(24, 22); limDown:SetPoint("TOPLEFT", 170, -334); limDown:SetText("-")
+limDown:SetSize(24, 22); limDown:SetPoint("TOPLEFT", 170, -336); limDown:SetText("-")
 limDown:SetScript("OnClick", function() SetLimit(DB.limit - 1) end)
 optionsFrame.limValue = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 optionsFrame.limValue:SetPoint("LEFT", limDown, "RIGHT", 0, 0)
@@ -1982,21 +2329,24 @@ local limUp = CreateFrame("Button", nil, optionsFrame, "UIPanelButtonTemplate")
 limUp:SetSize(24, 22); limUp:SetPoint("LEFT", optionsFrame.limValue, "RIGHT", 0, 0); limUp:SetText("+")
 limUp:SetScript("OnClick", function() SetLimit(DB.limit + 1) end)
 
-Header("Appearance", -368)
-MakeOpacitySlider(optionsFrame, "OnlyFlasksOpacitySliderOpt", 80, -404, 240)
+Header("Appearance", -370)
+MakeOpacitySlider(optionsFrame, "OnlyFlasksOpacitySliderOpt", 80, -406, 240)
 
-Header("Debug", -452)
-AddCheck("Debug logging (errors are always recorded)", -470,
+Header("Debug", -454)
+AddCheck("Debug logging (errors are always recorded)", -472,
     function() return DB.dbg.on end, function(v) DB.dbg.on = v end)
-AddCheck("Print log lines to the chat frame", -496,
+AddCheck("Print log lines to the chat frame", -498,
     function() return DB.dbg.echo end, function(v) DB.dbg.echo = v end)
-local lvlOpt = ActionButton("", 20, -526, function()
+local lvlOpt = ActionButton("", 20, -528, function()
     DB.dbg.level = (DB.dbg.level % 3) + 1
     RefreshOptions(); RefreshDebug()
 end, 175)
-ActionButton("Open debug log", 205, -526, function() ShowDebug(true) end, 175)
+ActionButton("Open debug log", 205, -528, function() ShowDebug(true) end, 175)
+local testBtn = ActionButton("", 20, -556, function()
+    if testData then ClearTestRoster() else LoadTestRoster() end
+end, 175)
 
-Header("Data", -564)
+Header("Data", -594)
 StaticPopupDialogs["ONLYFLASKS_CLEAR_ROLES"] = {
     text = "Clear all saved group overrides? Groups will come from Main Tank/Main Assist and class defaults again.",
     button1 = YES, button2 = NO, timeout = 0, whileDead = 1, hideOnEscape = 1,
@@ -2012,39 +2362,47 @@ StaticPopupDialogs["ONLYFLASKS_CLEAR_TRINKETS"] = {
         RefreshOptions()
     end,
 }
-ActionButton("Show group overrides", 20, -584, function() ShowOverrides() end, 175)
-ActionButton("Clear group overrides", 205, -584, function() StaticPopup_Show("ONLYFLASKS_CLEAR_ROLES") end, 175)
-ActionButton("Show trinket mappings", 20, -612, function() ShowTrinkets() end, 175)
-ActionButton("Clear trinket mappings", 205, -612, function() StaticPopup_Show("ONLYFLASKS_CLEAR_TRINKETS") end, 175)
-ActionButton("Merge stacks now", 20, -640, function() ConsolidateAll(); Print("Merging partial flask stacks in your bags.") end, 175)
-ActionButton("Open statistics", 205, -640, function() ShowStats(true) end, 175)
-ActionButton("Reset statistics", 20, -668, function() StaticPopup_Show("ONLYFLASKS_RESET_STATS") end, 175)
-ActionButton("Post report to group", 205, -668, function() ReportToGroup() end, 175)
-ActionButton("Print report to me", 20, -696, function() Report("self") end, 175)
-ActionButton("Reset record", 205, -696, function() StaticPopup_Show("ONLYFLASKS_RESET") end, 175)
-ActionButton("Clear whisper records", 20, -724, function() ClearWhispered() end, 175)
+ActionButton("Show group overrides", 20, -626, function() ShowOverrides() end, 175)
+ActionButton("Clear group overrides", 205, -626, function() StaticPopup_Show("ONLYFLASKS_CLEAR_ROLES") end, 175)
+ActionButton("Show trinket mappings", 20, -670, function() ShowTrinkets() end, 175)
+ActionButton("Clear trinket mappings", 205, -670, function() StaticPopup_Show("ONLYFLASKS_CLEAR_TRINKETS") end, 175)
+ActionButton("Reset statistics", 20, -702, function() StaticPopup_Show("ONLYFLASKS_RESET_STATS") end, 175)
+ActionButton("Reset record", 205, -702, function() StaticPopup_Show("ONLYFLASKS_RESET") end, 175)
+ActionButton("Clear whisper records", 20, -730, function() ClearWhispered() end, 175)
 
-optionsFrame.counts = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-optionsFrame.counts:SetPoint("TOPLEFT", 20, -756)
+-- count texts sit directly above the button that opens the matching list
+local function CountText(x, y)
+    local fs = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint("TOPLEFT", x, y); fs:SetWidth(175); fs:SetJustifyH("CENTER")
+    return fs
+end
+optionsFrame.overrideCount = CountText(20, -612)
+optionsFrame.trinketCount = CountText(20, -656)
 
 RefreshOptions = function()
     if not DB or not optionsFrame:IsShown() then return end
     for _, cb in ipairs(checks) do cb:SetChecked(cb.get() and true or false) end
     optionsFrame.limValue:SetText(tostring(DB.limit))
+    if thankEdit and not thankEdit:HasFocus() then
+        thankEdit:SetText(DB.thankRaider or "")
+    end
     for i, b in ipairs(markBtns) do
         local on = (tonumber(DB.raidIcon) or 8) == i
         b.icon:SetAlpha(on and 1 or 0.4)
         if on then b.sel:Show() else b.sel:Hide() end
     end
-    tradeModeButton:SetText("Trade panel mode: " .. (DB.tradeMode == "always" and "Always show" or "Raid mode"))
+    tradeModeButton:SetText("Show trade panel: " .. (TRADE_MODE_LABEL[DB.tradeMode] or TRADE_MODE_LABEL.raid_lead))
     lvlOpt:SetText("Debug level: " .. LEVEL_WORD[DB.dbg.level])
-    optionsFrame.counts:SetText(string.format("Saved trinket mappings: %d     Saved group overrides: %d",
-        Len(DB.trinkets), Len(DB.roles)))
+    optionsFrame.overrideCount:SetText("Saved group overrides: " .. Len(DB.roles))
+    optionsFrame.trinketCount:SetText("Saved trinket mappings: " .. Len(DB.trinkets))
+    testBtn:SetText("Test mode: " .. (testData and "On" or "Off"))
 end
 optionsFrame:SetScript("OnShow", function()
     SetOpacity(DB.opacity or 1)
     RefreshOptions()
 end)
+
+end
 
 local function ShowOptions(force)
     if optionsFrame:IsShown() and not force then optionsFrame:Hide() else optionsFrame:Show() end
@@ -2052,7 +2410,7 @@ end
 
 -- Options button in the main window (Stats and Debug buttons are created above)
 local optOpen = CreateFrame("Button", nil, logFrame, "UIPanelButtonTemplate")
-optOpen:SetSize(88, 20); optOpen:SetPoint("TOPLEFT", logFrame, "TOPLEFT", 14, -36); optOpen:SetText("Options")
+optOpen:SetSize(88, 20); optOpen:SetPoint("TOPLEFT", logFrame, "TOPLEFT", 16, -36); optOpen:SetText("Options")
 optOpen:SetScript("OnClick", function() ShowOptions() end)
 
 ---------------------------------------------------------------------
@@ -2063,6 +2421,19 @@ for _, e in ipairs({ "ADDON_LOADED", "TRADE_SHOW", "TRADE_CLOSED", "TRADE_UPDATE
     "TRADE_TARGET_ITEM_CHANGED", "TRADE_PLAYER_ITEM_CHANGED", "TRADE_ACCEPT_UPDATE",
     "UI_INFO_MESSAGE", "CHAT_MSG_SYSTEM", "RAID_ROSTER_UPDATE", "PARTY_MEMBERS_CHANGED",
     "BAG_UPDATE", "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN" }) do f:RegisterEvent(e) end
+
+-- Only the client's own trade messages are worth logging (ERR_TRADE_*), not any text containing "trade"
+local tradeMsgs
+local function IsTradeSystemMessage(msg)
+    if type(msg) ~= "string" then return false end
+    if not tradeMsgs then
+        tradeMsgs = {}
+        for k, v in pairs(_G) do
+            if type(k) == "string" and k:find("^ERR_TRADE") and type(v) == "string" then tradeMsgs[v] = true end
+        end
+    end
+    return tradeMsgs[msg] == true
+end
 
 f:SetScript("OnEvent", Safe("OnEvent", function(_, event, a1, a2)
     if TRACE_EVENTS[event] then Dbg(L_TRACE, "EVT", "%s %s %s", event, a1, a2) end
@@ -2108,18 +2479,28 @@ f:SetScript("OnEvent", Safe("OnEvent", function(_, event, a1, a2)
         DB.roles = DB.roles or {}
         DB.trinkets = DB.trinkets or {}
         if DB.autoGroup == nil then DB.autoGroup = true end
-        if DB.groupOnly == nil then DB.groupOnly = true end
         if DB.autoCombine == nil then DB.autoCombine = true end
         if DB.recordTrades == nil then DB.recordTrades = true end
         if DB.askResetOnGroup == nil then DB.askResetOnGroup = true end
-        if DB.tradeMode == nil then DB.tradeMode = "raid" end
+        -- Migrate legacy tradeMode ("raid"/"always") + groupOnly (bool) to 3-state tradeMode
+        if DB.tradeMode == nil then
+            DB.tradeMode = (DB.groupOnly == false) and "everyone" or "raid_lead"
+        elseif DB.tradeMode == "always" then
+            DB.tradeMode = (DB.groupOnly == false) and "everyone" or "group"
+        elseif DB.tradeMode == "raid" then
+            DB.tradeMode = "raid_lead"
+        elseif not TRADE_MODE_LABEL[DB.tradeMode] then
+            DB.tradeMode = "raid_lead"
+        end
+        DB.groupOnly = nil
         if DB.whisperNoTrinket == nil then DB.whisperNoTrinket = true end
-        if DB.reportPrefix == nil then DB.reportPrefix = true end
+        if DB.reportPrefix == nil then DB.reportPrefix = false end
         if not tonumber(DB.raidIcon) then DB.raidIcon = 8 end
+        DB.thankRaider = DB.thankRaider or ""
         if ACCOUNT_DB.stats.since == nil then ACCOUNT_DB.stats.since = time() end
         if ACCOUNT_DB.stats.periods == nil then ACCOUNT_DB.stats.periods = { day = {}, week = {}, month = {}, year = {} } end
         DB.dbg = DB.dbg or {}
-        if DB.dbg.on == nil then DB.dbg.on = true end
+        if DB.dbg.on == nil then DB.dbg.on = false end
         DB.dbg.level = DB.dbg.level or L_INFO
         DB.dbg.max = DB.dbg.max or 500
         DB.dbg.buf = DB.dbg.buf or {}
@@ -2146,15 +2527,11 @@ f:SetScript("OnEvent", Safe("OnEvent", function(_, event, a1, a2)
             tostring(name), tostring(class), tostring(UnitName("NPC")),
             tostring(TradeFrameRecipientNameText and TradeFrameRecipientNameText:GetText()))
         if not name then Dbg(L_ERR, "TRADE", "could not determine the trade partner's name") end
-        if DB.groupOnly and not (name and GetRoster()[name]) then
-            Dbg(L_INFO, "TRADE", "ignoring trade with %s: not in your party or raid (/of grouponly to change)", tostring(name))
+        local ok, reason = CanHandleTrade(name)
+        if not ok then
+            Dbg(L_INFO, "TRADE", "ignoring trade with %s (%s mode: %s; /of trademode to change)",
+                tostring(name), tostring(DB.tradeMode), tostring(reason))
             trade = nil
-            panel:Hide()
-            return
-        end
-        if DB.tradeMode ~= "always" and
-            not (GetNumRaidMembers() > 0 and (IsRaidLeader() or IsRaidOfficer())) then
-            Dbg(L_INFO, "TRADE", "trade panel hidden: raid mode requires raid leader or assistant")
             panel:Hide()
             return
         end
@@ -2164,15 +2541,19 @@ f:SetScript("OnEvent", Safe("OnEvent", function(_, event, a1, a2)
     elseif event == "TRADE_ACCEPT_UPDATE" then
         if trade then
             Dbg(L_INFO, "TRADE", "accept update: player=%s target=%s", a1, a2)
-            if a1 == 1 and a2 == 1 then trade.snapshot = SnapshotGiven()
-            else trade.snapshot = nil end
+            if a1 == 1 and a2 == 1 then
+                trade.snapshot = SnapshotGiven()
+                trade.returnSnap = SnapshotReturned()
+            else
+                trade.snapshot, trade.returnSnap = nil, nil
+            end
             if a2 == 1 then MaybeWhisper() end   -- non-trinket still in the box when they clicked Trade (fallback)
         else
             Dbg(L_ERR, "TRADE", "accept update (%s, %s) arrived with no trade state", a1, a2)
         end
 
     elseif event == "UI_INFO_MESSAGE" or event == "CHAT_MSG_SYSTEM" then
-        if type(a1) == "string" and a1:lower():find("trade", 1, true) then
+        if IsTradeSystemMessage(a1) then
             Dbg(L_INFO, "MSG", "%s: '%s'%s", event, a1,
                 a1 == ERR_TRADE_COMPLETE and "  (matches ERR_TRADE_COMPLETE)" or "")
         end
@@ -2183,7 +2564,7 @@ f:SetScript("OnEvent", Safe("OnEvent", function(_, event, a1, a2)
         busyUntil = 0
         local t = trade
         Dbg(L_INFO, "TRADE", "closed (partner=%s, snapshot pending=%s)",
-            t and tostring(t.name) or "nil", (t and t.snapshot) and "yes" or "no")
+            t and tostring(t.name) or "nil", (t and (t.snapshot or t.returnSnap)) and "yes" or "no")
         -- keep state briefly in case "Trade complete" arrives just after the close event
         After(1.0, function() if trade == t then trade = nil end end)
         -- tidy up partial flask stacks left in the bags after a handled trade
@@ -2204,7 +2585,7 @@ f:SetScript("OnEvent", Safe("OnEvent", function(_, event, a1, a2)
         if groupedNow and not wasGrouped and DB.askResetOnGroup then
             StaticPopup_Show("ONLYFLASKS_GROUP_RESET")
         end
-        if groupedNow ~= wasGrouped then whispered = {} end   -- new raid: whisper again
+        if groupedNow ~= wasGrouped then ClearWhispered(true) end   -- joined or left: whisper again
         wasGrouped = groupedNow
         local rc = Len(GetRoster())
         if rc ~= lastRosterCount then
@@ -2329,17 +2710,28 @@ local function SlashHandler(msg)
             Print("Auto-combine partial flask stacks: " .. (DB.autoCombine and "ON" or "OFF") .. "  (/of combine now = run once)")
         end
 
-    elseif cmd == "grouponly" then
-        DB.groupOnly = not DB.groupOnly
-        Print("Only handle trades with party/raid members: " .. (DB.groupOnly and "ON" or "OFF"))
-
     elseif cmd == "record" then
         DB.recordTrades = not DB.recordTrades
         Print("Record completed flask transactions: " .. (DB.recordTrades and "ON" or "OFF"))
 
-    elseif cmd == "trademode" then
-        DB.tradeMode = DB.tradeMode == "raid" and "always" or "raid"
-        Print("Trade panel mode: " .. (DB.tradeMode == "always" and "Always show" or "Raid mode"))
+    elseif cmd == "trademode" or cmd == "grouponly" then
+        local arg = rest:lower()
+        local map = {
+            raid = "raid_lead", raidlead = "raid_lead", raid_lead = "raid_lead", lead = "raid_lead",
+            group = "group", party = "group",
+            everyone = "everyone", all = "everyone", always = "everyone",
+        }
+        if map[arg] then
+            DB.tradeMode = map[arg]
+        else
+            local cur = DB.tradeMode or "raid_lead"
+            local nextMode = TRADE_MODES[1]
+            for i, m in ipairs(TRADE_MODES) do
+                if m == cur then nextMode = TRADE_MODES[(i % #TRADE_MODES) + 1]; break end
+            end
+            DB.tradeMode = nextMode
+        end
+        Print("Show trade panel: " .. TRADE_MODE_LABEL[DB.tradeMode] .. " (" .. TRADE_MODE_TIP[DB.tradeMode] .. ")")
         UpdatePanel()
 
     elseif cmd == "whisper" and rest:lower() == "clear" then
@@ -2348,6 +2740,10 @@ local function SlashHandler(msg)
     elseif cmd == "whisper" then
         DB.whisperNoTrinket = not DB.whisperNoTrinket
         Print("Whisper raiders with no trinket in the box: " .. (DB.whisperNoTrinket and "ON" or "OFF"))
+
+    elseif cmd == "test" then
+        local sub = rest:lower()
+        if sub == "clear" or sub == "off" then ClearTestRoster() else LoadTestRoster() end
 
     elseif cmd == "announce" then
         Announce()
@@ -2372,7 +2768,8 @@ local function SlashHandler(msg)
         Print("/of reset | /of limit <n> | /of role <name> <tank|melee|range>")
         Print("/of role clear [name] | /of clearroles  (clear saved group overrides)")
         Print("/of trinket <item link> <rage|frost|stone> | trinket del <item> | trinket list")
-        Print("/of learn | /of autogroup | /of grouponly | /of record | /of trademode | /of limit <1-20> | /of combine [now] | /of whisper [clear] | /of announce | /of icon <1-8> | /of prefix | /of stats [reset]")
+        Print("/of learn | /of autogroup | /of record | /of trademode [raid|group|everyone] | /of limit <1-20> | /of combine [now] | /of whisper [clear] | /of announce | /of icon <1-8> | /of prefix | /of stats [reset]")
+        Print("/of test (load 25 fake raiders with fake flask counts for testing reports) | /of test clear")
         Print("/of debug [on|off|level <error|info|trace>|clear|dump|echo]  (no argument opens the log window)")
         Print("/of options (all settings in one window) | /of opacity <20-100> | /of trinkets | /of overrides (list windows)")
     end
