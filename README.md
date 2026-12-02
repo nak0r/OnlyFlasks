@@ -46,7 +46,7 @@ Built for guild raids where raiders place a trinket in the "will not be traded" 
 
 ## Usage
 
-1. Trade a raider to open the **OnlyFlasks** panel (shown in **Party & Raid** mode; hidden in **Ungrouped** mode, which switches automatically as you join or leave a group).
+1. A raider trades their trinket to you which populates the "will not be traded" box. The **OnlyFlasks** panel opens next to the trade window (shown in **Party & Raid** mode; hidden in **Ungrouped** mode, which switches automatically as you join or leave a group).
 2. Review the suggested flask (highlighted while others are dimmed) based on the offered trinket and raider group.
 3. Click the flask button to load flasks (or click again to remove them), then complete the trade.
 4. Click **Announce to raid** in `/of` (leader/assist only) to apply your raid marker and post a raid warning asking for trinkets.
