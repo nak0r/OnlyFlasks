@@ -2,6 +2,35 @@
 
 All notable changes to OnlyFlasks are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.11.0]
+
+### Added
+- **Border styles**: a **Border style** button in the options window (also `/of border [original|modern|flat]`) cycles the look of every window between **Original** (the dialog border), **Modern (Thin Blizzard)** (a thin gold tooltip edge) and **Flat** (a 1 px gray line). The choice is saved.
+- **Matching button styles**: in the **Flat** style the stock button art is hidden and buttons are drawn dark with a 1 px gray edge, a light hover highlight, a darker look while pressed, and a muted look when disabled. **Original** and **Modern (Thin Blizzard)** keep the stock Blizzard buttons and their normal colors, so Modern changes only the window borders. The grayed-out flask buttons in the trade panel stay muted in every style. Close buttons, checkboxes and the opacity slider keep their stock art.
+- **Announce marker dropdown in the roster window**: a raid marker dropdown sits to the left of the **Announce to raid** button, on the same row, and shows each marker's icon and name. It replaces the marker picker in the options window. `/of icon <1-8>` keeps it in sync.
+- **Flasks provided by in the roster window**: a **Flasks provided by** label and text box below the **Announce to raid** button. Hovering the label shows `Send a thank you to the flask supplier`. It replaces the box in the options window. The raid warning is unchanged and still ends with `Thanks <name>!` when the box is filled in.
+- **Footer credit**: small grey text centered at the bottom of the roster window reads `Made for <SoulShatter> on Warmane: Icecrown.`
+- **Whisper line in the trade panel tooltip**: the **Show trade panel** tooltip says whether whispers are sent (sent to raiders who offer a non-trinket, off in options, or not sent).
+- **Automatic trade scope**: joining a party or raid switches the scope to **Party & Raid**, and leaving the group switches it back to **Ungrouped**. A chat line says when it changes. You can still change it by hand afterward.
+
+### Changed
+- **Trade panel modes**: the three modes were reduced to two.
+  - **Party & Raid** replaces **Raid Lead / Assist** and the old **Party & Raid**. In a party it activates on any member. In a raid it activates only when you are Raid Leader or assistant. Panel, whispers, records and statistics all follow this rule.
+  - **Ungrouped** replaces **Everyone**. The trade panel is hidden and no whispers are sent. Completed flask trades are still added to the record, but **statistics are not counted**.
+- **Roster window layout**: the window is 40 px taller (544 px) to fit the marker dropdown, the **Flasks provided by** box and the footer. The **Report** / **Reset** row moved up 12 px.
+- **Options window**: the window title is now **OnlyFlasks Options**. **Record completed flask transactions** moved to the top, directly under the **Show trade panel** button. The announce marker picker and the thank-you box were removed (they live in the roster window now), the sections below moved up, and the window is 60 px shorter (756 px).
+- **Account-wide data**: all saved data is account-wide (every variable is listed under `SavedVariables`, so everything is stored in `WTF\Account\<ACCOUNT>\SavedVariables\OnlyFlasks.lua`). The record, settings and statistics are shared by every character. `OnlyFlasksCharDB` keeps its old name so existing data carries over. The group-join reset prompt no longer says "this character's", and the README's Data section describes the real file and tables.
+- **Default mode** is now **Ungrouped** (it used to be Raid Lead / Assist).
+- **Trade panel tooltip** is now split into a **Trade Panel** section (what activates it, and whether whispers are sent) and a **Logging** section (what is recorded and counted), and warns in red when recording is turned off.
+- `/of trademode [group|ungrouped]` now sets or cycles between the two modes. The old arguments (`raid`, `party`, `everyone`, `all`, `always`) are still accepted and map to the new modes. `/of grouponly` is still an alias.
+
+### Fixed
+- **`CanHandleTrade` error**: opening a trade raised `attempt to call global 'CanHandleTrade' (a nil value)` because the function was local to the trade panel block. It is now declared before that block. The "accept update ... arrived with no trade state" log lines that followed the error no longer appear.
+
+### Migration
+- Saved trade modes are converted on first load: `raid`, `raid_lead` and `group` become `group`, `everyone` becomes `ungrouped`, and `always` becomes `ungrouped` if `groupOnly` was off, otherwise `group`. Anything unknown becomes `ungrouped`.
+- Record entries made in **Ungrouped** mode carry a no-statistics flag, so handing flasks back later does not subtract from statistics that never counted them. Older entries are unaffected.
+
 ## [0.10.9]
 
 ### Added
