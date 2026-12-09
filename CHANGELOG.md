@@ -2,6 +2,41 @@
 
 All notable changes to OnlyFlasks are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.12.1]
+
+### Added
+- **Over-limit warning with auto-place**: when auto-place is on and a raider who already has the per-raider limit offers a trinket, a warning prints in chat as soon as the trinket goes in (once per trade), for example `Warning: Tanky already has 2/2 flasks. Shift-click a flask button to give another.` Before, auto-place skipped silently and the warning only appeared when you clicked a flask button.
+- **Over limit warning in the trade panel**: in the same case the panel shows `Over limit: already received 2/2.` with `Shift-click a flask to give more.` on a second line at the bottom. The panel grows to fit the text (about 310 px instead of 278) while it is shown, so the warning stays inside the border.
+
+### Changed
+- Clicking a flask button for a raider at the limit now uses the same wording and shows their actual count (`2/2`).
+
+### Fixed
+- **Trade panel position**: the panel was pinned 30 px inside the trade window's right edge, so it covered part of the trade window and its close button. It now docks 4 px to the right of the trade window's visible edge each time a trade opens: the stock art edge or the close button, whichever is further right, or the skin's backdrop when a UI skin such as ElvUI redraws the trade window. Its top lines up with the trade window's border, and the offset follows the trade window's scale.
+
+## [0.12.0]
+
+### Added
+- **Auto-place**: when the raider's first trade item is a confirmed trinket that maps to a flask (saved mapping or tooltip heuristic, no group fallback), that flask is placed into the trade window automatically, topped up to the per-raider limit after counting what they already received and any other flasks in the trade. If the trinket changes to one that maps to a different flask, the old flask is taken back first. A flask you remove by hand is not put back for the rest of that trade. It never clicks **Trade**. Off by default: **Automatically place detected flask into trade window** in the options window, or `/of autoplace`. Logged under the `AUTOPLACE` tag.
+- **ON/OFF status** in the record window title, showing whether raid mode is active. Hovering it shows the mode, whether the trade panel is enabled and whether statistics are recorded.
+- Flask buttons read **Remove Flask (n)** while flasks are being placed or sit in the trade.
+- **Tooltip** on the **Record completed flask transactions** checkbox explains what it does. Hovering the label works as well as the box, and clicking the label toggles it.
+
+### Changed
+- **Raid only**: party support was removed. The roster, report channel, group detection and trade panel only act in a raid; a party is treated as ungrouped. The trade scope switches to **Raid** when you join a raid and back to **Ungrouped** when you leave.
+- **Statistics** now count only in a raid, rather than following the trade scope setting.
+- Flasks a raider hands back are ignored if that raider has not received any flasks from you.
+- The per-trade `received` / `returned` chat line was removed; the details stay in the debug log (`REC`).
+- **Options window**: the **Show trade panel** button and the **Flasks per raider** control were removed (the scope follows the group automatically; the limit lives in the record window). The options window is 724 px tall.
+- **Record window**: the Options, Stats and Debug buttons are narrower, and an empty roster says **Join a raid group.**
+- Placement code now reports how many flasks actually landed, so the panel stays in sync.
+
+### Fixed
+- **Record window title flicker**: refreshing the window reset the title to plain text for a moment, because the status updater was used before it was declared.
+- **Record completed flask transactions** (`/of record`) works again; while it is off, completed trades are not recorded.
+- Outside a raid the trade panel stays off even if an older trade scope was saved.
+- Removed leftover text that still mentioned party chat in the report button tooltip, the no-channel message and `/of help`.
+
 ## [0.11.0]
 
 ### Added
