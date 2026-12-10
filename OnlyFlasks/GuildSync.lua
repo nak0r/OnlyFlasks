@@ -323,6 +323,26 @@ function NoteEditor()
     end
 end
 
+-- This character stops writing for the account: it left the bound guild, lost edit rights, or turned
+-- guild mode off. Only judged when the guild state has settled (after a roster update or a guild change).
+function ForgetEditorIfGone(source)
+    local g = G()
+    local me = UnitName("player")
+    if not (g.editors and g.editors[me]) then return end
+    local why
+    if not (CHAR_DB and CHAR_DB.guildMode) then why = "guild mode off"
+    elseif not g.bound then why = nil
+    elseif not (IsInGuild and IsInGuild()) then why = "not in a guild"
+    elseif not InBoundGuild() then why = "not in the bound guild"
+    elseif GS.rosterUpdates >= 1 and CanEditGuildInfo and not CanEditGuildInfo() then why = "no edit rights" end
+    if why then
+        g.editors[me] = nil
+        Dbg(L_INFO, "GSYNC", "%s no longer writes for this account (%s, %s)", tostring(me), why, tostring(source))
+        if RefreshStats then RefreshStats() end
+        if RefreshGuildOptions then RefreshGuildOptions() end
+    end
+end
+
 -- One of this account's characters that can edit Guild Information, or nil
 function AccountEditor()
     local best, at
@@ -738,6 +758,7 @@ function SetGuildMode(on)
         if not G().bound and CurrentGuild() and AskBindGuild then AskBindGuild() end
         RefreshGuildData("guild-mode-on")
     end
+    if not on then ForgetEditorIfGone("guild-mode-off") end
     Dbg(L_INFO, "GSYNC", "guild mode %s for %s", on and "on" or "off", tostring(UnitName("player")))
     if RefreshStats then RefreshStats() end
     if RefreshOptions then RefreshOptions() end   -- the reset-prompt option follows guild sync
@@ -1002,16 +1023,19 @@ ev:SetScript("OnEvent", Safe("GuildSyncEvent", function(_, event, a1)
     if event == "PLAYER_ENTERING_WORLD" then
         if not loginDone then
             loginDone = true
-            After(3, Safe("guildLogin", function() RefreshGuildData("login") end))
+            After(3, Safe("guildLogin", function() RefreshGuildData("login"); ForgetEditorIfGone("login") end))
         end
     elseif event == "UPDATE_INSTANCE_INFO" then
         DetectResetFromLockouts()
     elseif event == "PLAYER_GUILD_UPDATE" then
         GS.infoLoaded, GS.rosterUpdates, GS.view = false, 0, nil
         if GuildRoster then GuildRoster() end
+        -- left or joined a guild: settle for a moment, then check whether this character still writes
+        After(2, Safe("guildChanged", function() ForgetEditorIfGone("guild-update") end))
         if RefreshStats then RefreshStats() end
     elseif event == "GUILD_ROSTER_UPDATE" then
         GS.rosterUpdates = GS.rosterUpdates + 1
+        ForgetEditorIfGone("roster")
         if CHAR_DB.guildMode and InBoundGuild() then
             ReadGuildInfo("roster")
             if GuildRole() == "writer" and HasWork() and not GS.writeScheduled and not GS.conflict then

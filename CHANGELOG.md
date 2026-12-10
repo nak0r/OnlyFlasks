@@ -21,6 +21,7 @@ All notable changes to OnlyFlasks are listed here, newest first. The format foll
 - Log entries now record the giving character, their guild and whether the trade counted toward the guild.
 
 ### Fixed
+- A character that left the bound guild, lost edit rights or turned guild mode off was still named as the account's writer ("<name> writes for this account"). It now drops itself from the account's writers once it can no longer write, and is added back the next time it syncs with edit rights.
 - The flask record ignores entries that aren't trades (e.g. a message written by another build sharing the same saved variables) instead of erroring with "table index is nil"; such entries are moved to `strayLog` on login.
 
 ### Changed
