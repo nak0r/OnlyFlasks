@@ -455,6 +455,19 @@ boundSub:SetPoint("TOPLEFT", 20, -66); boundSub:SetText("Statistics count toward
 OptLabel(syncPage, "Change guild", -86)
 -- binding is limited to this character's guild
 local bindBtn = OptButton(syncPage, "", 134, -82, 160, function() AskBindGuild() end)
+-- one fixed width for every "Bind to <guild>" button that comfortably fits the longest guild name
+-- (24 characters), measured once with the button font
+local bindWidth
+function BindButtonWidth()
+    if bindWidth then return bindWidth end
+    local fs = syncPage:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    fs:SetText("Bind to <" .. string.rep("N", 24) .. ">")
+    local w = fs.GetStringWidth and fs:GetStringWidth()
+    fs:Hide()
+    if not w or w <= 0 then return 260 end      -- font not ready yet: measure again next time
+    bindWidth = math.max(200, math.min(310, math.ceil(w + 28)))
+    return bindWidth
+end
 -- shown instead of the button when there is nothing to bind
 local bindNote = syncPage:CreateFontString(nil, "OVERLAY", "GameFontDisable")
 bindNote:SetPoint("TOPLEFT", 136, -86); bindNote:SetWidth(300); bindNote:SetJustifyH("LEFT")
@@ -736,10 +749,8 @@ function RefreshGuildOptions()
         bindNote:Show()
     else
         bindNote:Hide()
+        bindBtn:SetWidth(BindButtonWidth())
         bindBtn:SetText("Bind to <" .. cur .. ">")
-        local fs = bindBtn:GetFontString()
-        local w = (fs and fs:GetStringWidth() or 0) + 30
-        bindBtn:SetWidth(math.max(120, math.min(310, w)))
         bindBtn:Enable(); bindBtn:Show()
     end
     resetText:SetText(DescribeReset())

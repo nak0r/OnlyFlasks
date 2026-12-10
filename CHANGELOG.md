@@ -23,7 +23,7 @@ All notable changes to OnlyFlasks are listed here, newest first. The format foll
 ### Fixed
 - A write that took longer than 2 minutes to show up in Guild Information was queued again, and if it then showed up, the next write counted those flasks twice. The wait is now 10 minutes, and a write that shows up after that has its flasks taken back out of the queue.
 - With Guild Information too full, a writer retried every few seconds and printed "Not enough room" each time. It now warns once and waits until the guild text changes (**Sync now** still tries and reports).
-- **Change guild** in the Guild Sync options shows plain text ("Not in a guild on this character" / "This character's guild is already bound") instead of a wide greyed-out button; the bind button is sized to its text.
+- **Change guild** in the Guild Sync options shows plain text ("Not in a guild on this character" / "This character's guild is already bound") instead of a wide greyed-out button; every **Bind to <guild>** button (options, Guild tab) has one fixed width that fits the longest guild name (24 characters).
 - A character that left the bound guild, lost edit rights or turned guild mode off was still named as the account's writer ("<name> writes for this account"). It now drops itself from the account's writers once it can no longer write, and is added back the next time it syncs with edit rights.
 - The flask record ignores entries that aren't trades (e.g. a message written by another build sharing the same saved variables) instead of erroring with "table index is nil"; such entries are moved to `strayLog` on login.
 
