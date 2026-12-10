@@ -30,6 +30,7 @@ All notable changes to OnlyFlasks are listed here, newest first. The format foll
 - The flask record ignores entries that aren't trades (e.g. a message written by another build sharing the same saved variables) instead of erroring with "table index is nil"; such entries are moved to `strayLog` on login.
 
 ### Changed
+- **Prefix report lines with 'OnlyFlasks: '** moved to Options › Appearance, and now also applies to reports printed in your own chat (Self): with it off (the default) those lines are plain; with it on they carry the OnlyFlasks tag. The lifetime statistics report now reads "Lifetime flask statistics (…)" and follows the same setting.
 - `OnlyFlasks.lua` is split into modules (Core, Data, Trade, UI_Main, UI_Windows, Events) sharing one namespace. No behavior change from the split itself.
 - New per-character saved variable `OnlyFlasksPerCharDB` (guild mode switch).
 - **Ask to reset flask record when joining a raid** is now off by default. Installs upgrading from 0.12 have it turned off once; turn it back on in Options › Trading.

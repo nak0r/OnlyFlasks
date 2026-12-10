@@ -1248,11 +1248,9 @@ do
         function() return DB.whisperNoTrinket end, function(v) DB.whisperNoTrinket = v end)
     AddCheck(P, "Automatically place detected flask into trade window", -160,
         function() return DB.autoPlace end, function(v) DB.autoPlace = v; UpdatePanel() end)
-    AddCheck(P, "Prefix report lines with 'OnlyFlasks: '", -186,
-        function() return DB.reportPrefix end, function(v) DB.reportPrefix = v end)
     local tradeNote = Note(P, "Raid mode enables the trade panel and statistics; a party is treated as ungrouped. " ..
-        "Hover an option for details.", -222)
-    P.GetContentHeight = function() return 222 + (tradeNote:GetStringHeight() or 12) end
+        "Hover an option for details.", -196)
+    P.GetContentHeight = function() return 196 + (tradeNote:GetStringHeight() or 12) end
 
     ---------------------------------------------------------------------
     -- Appearance
@@ -1272,8 +1270,15 @@ do
         RefreshOptions()
     end, 220)
     MakeOpacitySlider(P, "OnlyFlasksOpacitySliderOpt", 80, -66, 300)
-    local lookNote = Note(P, "Both apply to every OnlyFlasks window. Also /of border and /of opacity <20-100>.", -120)
-    P.GetContentHeight = function() return 120 + (lookNote:GetStringHeight() or 12) end
+    local lookNote = Note(P, "Border and opacity apply to every OnlyFlasks window. Also /of border and /of opacity <20-100>.", -110)
+    AddCheck(P, "Prefix report lines with 'OnlyFlasks: '", -136,
+        function() return DB.reportPrefix end, function(v) DB.reportPrefix = v end, {
+            "Prefix report lines with 'OnlyFlasks: '",
+            "Applies to every report: flask record, lifetime statistics and guild statistics.",
+            "Raid chat: each line starts with 'OnlyFlasks: '.",
+            "Your own chat (Self): lines are tagged OnlyFlasks only while this is on.",
+        })
+    P.GetContentHeight = function() return 136 + 30 end
 
     ---------------------------------------------------------------------
     -- Debug

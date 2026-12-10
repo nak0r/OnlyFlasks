@@ -225,9 +225,9 @@ function ReportGuildStatistics(where)
         local total = (c.rage or 0) + (c.frost or 0) + (c.stone or 0)
         return label .. " (" .. total .. "): " .. table.concat(parts, ", ")
     end
-    local pre = (DB.reportPrefix and "OnlyFlasks: " or "") .. Guild() .. " flasks "
+    local pre = ReportPrefix(chan) .. Guild() .. " flasks "
     for _, msg in ipairs({ line(pre .. "total", v.T), line(pre .. "this month", v.M), line(pre .. "this week", v.K) }) do
-        if chan == "self" then Print(msg) else SendChatMessage(msg, chan) end
+        if chan == "self" then ReportPrint(msg) else SendChatMessage(msg, chan) end
     end
 end
 

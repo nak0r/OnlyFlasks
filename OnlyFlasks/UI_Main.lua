@@ -771,7 +771,7 @@ do
     -- Reporting
     local function Send(chan, msg)
         if chan == "self" then
-            Print(msg)
+            ReportPrint(msg)
         else
             SendChatMessage(msg, chan)
         end
@@ -792,7 +792,7 @@ do
 
     Report = function(chan)
         chan = chan or "self"
-        local pre = DB.reportPrefix and "OnlyFlasks: " or ""
+        local pre = ReportPrefix(chan)
         local groups = BuildGroups(true)
         local byFlask = {}
         for _, key in ipairs(FLASK_ORDER) do byFlask[key] = {} end
@@ -815,7 +815,7 @@ do
                 sent = sent + 1
             end
         end
-        if sent == 0 then Send("self", pre .. "no flasks handed out yet.") end
+        if sent == 0 then Print("No flasks handed out yet.") end
     end
 
     ReportStatistics = function(chan)
@@ -823,7 +823,7 @@ do
         local stats = ACCOUNT_DB.stats
         local total = 0
         for _, key in ipairs(FLASK_ORDER) do total = total + (stats[key] or 0) end
-        local prefix = "OnlyFlasks lifetime statistics (" .. total .. " flasks): "
+        local prefix = ReportPrefix(chan) .. "Lifetime flask statistics (" .. total .. " flasks): "
         local parts = {}
         for _, key in ipairs(FLASK_ORDER) do
             parts[#parts + 1] = FLASKS[key].short .. " " .. (stats[key] or 0)

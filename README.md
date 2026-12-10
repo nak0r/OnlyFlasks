@@ -121,7 +121,7 @@ Alias: `/onlyflasks`
 | `/of stats [reset]` | Open statistics window, or prompt to reset stats |
 | `/of record` | Toggle recording of completed flask trades |
 | `/of autoplace` | Toggle automatically placing the detected flask into the trade window (default on) |
-| `/of prefix` | Toggle `OnlyFlasks: ` prefix on report lines |
+| `/of prefix` | Toggle the `OnlyFlasks: ` prefix on report lines, in raid chat and in your own chat (default off; also Options › Appearance) |
 | `/of trademode [group\|ungrouped]` | Set or toggle trade scope (`group` = Raid; `ungrouped` = no panel/whispers/stats; alias: `/of grouponly`) |
 | `/of role <name> <tank\|melee\|range>` | Set group override for a player (`heal` also accepted) |
 | `/of role clear [name]` | Clear one or all group overrides (also `/of clearroles`) |

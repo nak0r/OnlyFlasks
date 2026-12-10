@@ -185,6 +185,16 @@ TRADE_NUM_SLOTS = 7        -- every slot the trade window has
 ---------------------------------------------------------------------
 function Print(msg) DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99OnlyFlasks:|r " .. msg) end
 
+-- Report lines shown in your own chat frame: tagged "OnlyFlasks:" only when report prefixes are on
+function ReportPrint(msg)
+    if DB and DB.reportPrefix then Print(msg) else DEFAULT_CHAT_FRAME:AddMessage(msg) end
+end
+
+-- Prefix for report lines sent to raid chat ("" for your own chat frame: ReportPrint tags those)
+function ReportPrefix(chan)
+    return (DB and DB.reportPrefix and chan ~= "self") and "OnlyFlasks: " or ""
+end
+
 -- Background opacity, applied to every addon window that registers itself here
 local bgFrames = {}
 function ApplyOpacity()
