@@ -32,7 +32,7 @@ GS = {
 local MAX_INFO = 500
 local WEEK = 7 * 24 * 3600
 local MAX_BACKUPS = 10
-local CONFIRM_TIMEOUT = 120
+local CONFIRM_TIMEOUT = 600   -- Guild Information can take minutes to show a write to the writer
 local REF_BLOCK = "[OF:B=20261231;S=999999;W=" .. string.rep("x", 24) ..
     ";T=999999,999999,999999;M=202612:99999,99999,99999;K=20261231:99999,99999,99999]"
 
@@ -517,9 +517,30 @@ local function ConfirmInflight(parsed)
     elseif time() - (inf.at or 0) > CONFIRM_TIMEOUT then
         Dbg(L_INFO, "GSYNC", "write #%d never showed up in Guild Information; requeueing", inf.S)
         DeltaAdd(g.pending, inf.own or inf.delta)
+        -- remembered in case it still shows up later: then those flasks are already in the record
+        g.unconfirmed = { S = inf.S, own = DeltaCopy(inf.own or inf.delta), at = time() }
         for id, from in pairs(inf.batches or {}) do if RelayRequeue then RelayRequeue(id, from) end end
         g.inflight = nil
         g.last = inf.prevLast
+    end
+end
+
+-- A write we gave up on and requeued showed up after all: take its flasks back out of the queue so
+-- they are not added twice. Anything else settles the question and the note is dropped.
+function ReconcileLateWrite(parsed)
+    local g = G()
+    local u = g.unconfirmed
+    if not u or not parsed or parsed.legacy then return end
+    if g.inflight and g.inflight.S == u.S then
+        g.unconfirmed = nil          -- our rewrite reused the number and replaces it (it holds the requeued flasks)
+    elseif parsed.S == u.S and parsed.W == UnitName("player") then
+        Dbg(L_INFO, "GSYNC", "write #%d showed up late; taking %d requeued flask(s) back out", u.S, DeltaTotal(u.own))
+        DeltaAdd(g.pending, u.own, -1)
+        g.unconfirmed = nil
+        g.last = parsed
+        SaveSnapshot(parsed)
+    elseif parsed.S >= u.S then
+        g.unconfirmed = nil
     end
 end
 
@@ -543,6 +564,7 @@ function ReadGuildInfo(source)
         g.seen = { S = parsed.S, at = time() }      -- when this account first saw this write
     end
     ConfirmInflight(parsed)
+    ReconcileLateWrite(parsed)
     GS.view = parsed
 
     -- another officer replaced our confirmed write with the same number (both started from the same text)
@@ -612,9 +634,16 @@ local function HasWork()
 end
 
 -- Asks the server for fresh guild data and writes when it arrives
+-- The last write didn't fit and Guild Information hasn't changed since: automatic writes wait
+function SpaceBlocked()
+    return GS.spaceProblem ~= nil and GS.spaceText ~= nil and GetGuildInfoText ~= nil
+        and (GetGuildInfoText() or "") == GS.spaceText
+end
+
 function QueueGuildWrite(trigger)
     if GuildRole() ~= "writer" then return end
     if not HasWork() then return end
+    if SpaceBlocked() then return end
     GS.writeTrigger = trigger
     if GS.writeScheduled then return end
     GS.writeScheduled = true
@@ -660,6 +689,7 @@ function WriteGuildInfo(trigger, opts)
 
     local text = GetGuildInfoText() or ""
     local parsed, prefix, suffix = ParseBlock(text)
+    ReconcileLateWrite(parsed)
     local base = opts.base or parsed
     if not base and not opts.import then
         return false, "No guild flask record yet. Start it with the import."
@@ -692,8 +722,12 @@ function WriteGuildInfo(trigger, opts)
         for id, from in pairs(batches) do if RelayRequeue then RelayRequeue(id, from) end end
         local msg = string.format("Not enough room in Guild Information: needs up to %d of %d characters. Nothing was written.",
             math.max(#newText, refLen), MAX_INFO)
-        Print("|cffff4040" .. msg .. "|r")
-        Dbg(L_ERR, "GSYNC", "%s", msg)
+        -- say it once per Guild Information text
+        if text ~= GS.spaceText and trigger ~= "manual" then   -- Sync now prints the message itself
+            Print("|cffff4040" .. msg .. "|r")
+            Dbg(L_ERR, "GSYNC", "%s", msg)
+        end
+        GS.spaceText = text
         GS.spaceProblem = math.max(#newText, refLen) - MAX_INFO
         if RefreshStats then RefreshStats() end
         return false, msg
@@ -701,7 +735,7 @@ function WriteGuildInfo(trigger, opts)
 
     Backup(text, trigger)
     SetGuildInfoText(newText)
-    GS.spaceProblem = nil
+    GS.spaceProblem, GS.spaceText = nil, nil
     g.seen = { S = block.S, at = time() }
     GS.lastWriteAt = GetTime()
     GS.lastTrigger = (trigger or "sync") .. " @ " .. date("%H:%M:%S")
@@ -771,6 +805,7 @@ local function SetAside(g)
         table.insert(g.setAside, { guild = g.bound, pending = g.pending, inflight = g.inflight, t = time() })
     end
     g.pending, g.inflight, g.last, g.lastWrite, g.snapshot, g.pendingBy, g.editors = NewDelta(), nil, nil, nil, nil, nil, nil
+    g.unconfirmed = nil
     GS.view, GS.conflict, GS.askedConflict, GS.infoLoaded = nil, nil, {}, false
 end
 

@@ -454,7 +454,11 @@ local boundSub = syncPage:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall
 boundSub:SetPoint("TOPLEFT", 20, -66); boundSub:SetText("Statistics count towards this guild.")
 OptLabel(syncPage, "Change guild", -86)
 -- binding is limited to this character's guild
-local bindBtn = OptButton(syncPage, "", 134, -82, 310, function() AskBindGuild() end)
+local bindBtn = OptButton(syncPage, "", 134, -82, 160, function() AskBindGuild() end)
+-- shown instead of the button when there is nothing to bind
+local bindNote = syncPage:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+bindNote:SetPoint("TOPLEFT", 136, -86); bindNote:SetWidth(300); bindNote:SetJustifyH("LEFT")
+bindNote:Hide()
 local resetText = OptLabel(syncPage, "Weekly reset", -114)
 resetText:SetWidth(300)
 OptLabel(syncPage, "Fallback", -142)
@@ -726,12 +730,17 @@ function RefreshGuildOptions()
     boundText:SetText(g.bound and ("<" .. g.bound .. ">") or "|cff9a9a9anot bound|r")
     if g.bound then unbindBtn:Enable() else unbindBtn:Disable() end
     local cur = CurrentGuild()
-    if not cur then
-        bindBtn:SetText("Not in a guild on this character"); bindBtn:Disable()
-    elseif g.bound and g.bound:lower() == cur:lower() then
-        bindBtn:SetText("Bound to this character's guild"); bindBtn:Disable()
+    if not cur or (g.bound and g.bound:lower() == cur:lower()) then
+        bindBtn:Hide()
+        bindNote:SetText(cur and "This character's guild is already bound" or "Not in a guild on this character")
+        bindNote:Show()
     else
-        bindBtn:SetText("Bind to <" .. cur .. ">"); bindBtn:Enable()
+        bindNote:Hide()
+        bindBtn:SetText("Bind to <" .. cur .. ">")
+        local fs = bindBtn:GetFontString()
+        local w = (fs and fs:GetStringWidth() or 0) + 30
+        bindBtn:SetWidth(math.max(120, math.min(310, w)))
+        bindBtn:Enable(); bindBtn:Show()
     end
     resetText:SetText(DescribeReset())
     dayBtn:SetText(WEEKDAYS[g.fallbackDay] or "?")
