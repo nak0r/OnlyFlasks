@@ -477,12 +477,15 @@ recHead:SetPoint("TOPLEFT", 16, REC_Y); recHead:SetText("Guild record")
 local recLine = syncPage:CreateTexture(nil, "ARTWORK")
 recLine:SetHeight(1); recLine:SetPoint("TOPLEFT", 16, REC_Y - 16); recLine:SetPoint("TOPRIGHT", -16, REC_Y - 16)
 recLine:SetTexture(1, 0.82, 0, 0.35)
-local REC_COLS = { { key = "T", label = "Total", x = 250 }, { key = "M", label = "Month", x = 316 }, { key = "K", label = "Week", x = 382 } }
+local REC_COLS = {
+    { key = "T", label = "Total", x = 186 }, { key = "M", label = "Month", x = 238 }, { key = "K", label = "Week", x = 290 },
+    { key = "AM", label = "Avg/mo", x = 342, avg = "perMonth" }, { key = "AW", label = "Avg/wk", x = 394, avg = "perWeek" },
+}
 local recFlask = syncPage:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 recFlask:SetPoint("TOPLEFT", 20, REC_Y - 24); recFlask:SetText("Flask")
 for _, col in ipairs(REC_COLS) do
     local h = syncPage:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    h:SetPoint("TOPLEFT", col.x, REC_Y - 24); h:SetWidth(60); h:SetJustifyH("RIGHT"); h:SetText(col.label)
+    h:SetPoint("TOPLEFT", col.x, REC_Y - 24); h:SetWidth(50); h:SetJustifyH("RIGHT"); h:SetText(col.label)
 end
 local recRows = {}
 for i, key in ipairs(FLASK_ORDER) do
@@ -494,7 +497,7 @@ for i, key in ipairs(FLASK_ORDER) do
     local cells = {}
     for _, col in ipairs(REC_COLS) do
         local c = syncPage:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        c:SetPoint("TOPLEFT", col.x, y - 3); c:SetWidth(60); c:SetJustifyH("RIGHT")
+        c:SetPoint("TOPLEFT", col.x, y - 3); c:SetWidth(50); c:SetJustifyH("RIGHT")
         cells[col.key] = c
     end
     recRows[key] = { icon = icon, label = lbl, cells = cells }
@@ -506,23 +509,89 @@ local recInfo = syncPage:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall"
 recInfo:SetPoint("TOPLEFT", 20, REC_INFO_Y - 20); recInfo:SetWidth(420); recInfo:SetJustifyH("LEFT")
 recInfo:SetSpacing(3)
 
+-- the same notice and buttons as the statistics window's Guild tab (without Group/Self)
+local recNotice = CreateFrame("Frame", nil, syncPage)
+recNotice:SetWidth(424)
+recNotice:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8",
+    edgeSize = 1, insets = { left = 1, right = 1, top = 1, bottom = 1 } })
+recNotice.title = recNotice:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+recNotice.title:SetPoint("TOPLEFT", 8, -7); recNotice.title:SetWidth(408); recNotice.title:SetJustifyH("LEFT")
+recNotice.text = recNotice:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+recNotice.text:SetPoint("TOPLEFT", recNotice.title, "BOTTOMLEFT", 0, -3); recNotice.text:SetWidth(408)
+recNotice.text:SetJustifyH("LEFT"); recNotice.text:SetSpacing(2)
+recNotice:Hide()
+local NOTICE_STYLE = {
+    info = { bg = { 0.06, 0.09, 0.13 }, edge = { 0.24, 0.29, 0.36 }, title = "|cff7fb8ff" },
+    warn = { bg = { 0.12, 0.09, 0.04 }, edge = { 0.42, 0.29, 0.07 }, title = "|cffff9900" },
+    bad  = { bg = { 0.14, 0.04, 0.04 }, edge = { 0.5, 0.12, 0.12 }, title = "|cffff4040" },
+}
+local recButtons = {}
+for i = 1, 3 do
+    local b = CreateFrame("Button", nil, syncPage, "UIPanelButtonTemplate")
+    b:SetSize(80, 22); b:Hide()
+    recButtons[i] = b
+end
+local recBottom = 0     -- how far down the record section reaches (for the window height)
+
 local function FillRecord()
-    local v, lines = GuildRecordInfo()
+    local v, lines, avg = GuildRecordInfo()
+    local DASH = "|cff6f6f6f–|r"
     for _, key in ipairs(FLASK_ORDER) do
         local r = recRows[key]
         r.icon:SetTexture(FlaskIcon(key))
         r.label:SetText(FLASKS[key].short)
         for _, col in ipairs(REC_COLS) do
-            local val = v and v[col.key][key]
-            r.cells[col.key]:SetText(val and tostring(val) or "|cff6f6f6f–|r")
+            local val
+            if col.avg then val = avg and avg[col.avg][key] else val = v and v[col.key][key] end
+            r.cells[col.key]:SetText(val and (col.avg and ("|cffcfe3ff" .. val .. "|r") or tostring(val)) or DASH)
         end
     end
     if v then
-        recTotal:SetText("Guild total: |cffffd200" .. ((v.T.rage or 0) + (v.T.frost or 0) + (v.T.stone or 0)) .. "|r")
+        local text = "Guild total: |cffffd200" .. ((v.T.rage or 0) + (v.T.frost or 0) + (v.T.stone or 0)) .. "|r"
+        if avg and (avg.totalMonth or avg.totalWeek) then
+            text = text .. "|cffcfe3ff" .. (avg.totalMonth and (" · " .. avg.totalMonth .. " per month") or "")
+                .. (avg.totalWeek and (" · " .. avg.totalWeek .. " per week") or "") .. "|r"
+        end
+        recTotal:SetText(text)
     else
         recTotal:SetText("|cff9a9a9aNo guild flask record to show yet.|r")
     end
     recInfo:SetText(table.concat(lines, "\n"))
+
+    -- notice and buttons under the status lines
+    local infoText = recInfo:GetText() or ""
+    local y = REC_INFO_Y - 20 - ((infoText ~= "") and ((recInfo:GetStringHeight() or 12) + 10) or 0)
+    local notice, actions = GuildTabState()
+    if notice then
+        local s = NOTICE_STYLE[notice.style] or NOTICE_STYLE.info
+        recNotice:SetBackdropColor(s.bg[1], s.bg[2], s.bg[3], 1)
+        recNotice:SetBackdropBorderColor(s.edge[1], s.edge[2], s.edge[3], 1)
+        recNotice.title:SetText(s.title .. notice.title .. "|r")
+        recNotice.text:SetText(notice.text or "")
+        local nh = 7 + (recNotice.title:GetStringHeight() or 12) + 3
+            + ((notice.text and notice.text ~= "") and (recNotice.text:GetStringHeight() or 12) or 0) + 8
+        recNotice:SetHeight(nh)
+        recNotice:ClearAllPoints(); recNotice:SetPoint("TOPLEFT", 18, y)
+        recNotice:Show()
+        y = y - nh - 8
+    else
+        recNotice:Hide()
+    end
+    local x, n = 18, 0
+    for _, a in ipairs(actions) do
+        if not a.report and not a.options and n < #recButtons then
+            n = n + 1
+            local b = recButtons[n]
+            b:SetText(a.label); b:SetWidth(a.w or 80)
+            b:SetScript("OnClick", function() a.fn(); RefreshGuildOptions() end)
+            b:ClearAllPoints(); b:SetPoint("TOPLEFT", x, y)
+            b:Show()
+            x = x + (a.w or 80) + 4
+        end
+    end
+    for i = n + 1, #recButtons do recButtons[i]:Hide() end
+    if n > 0 then y = y - 26 end
+    recBottom = -y
 end
 
 -- Relay page (only built when the relay is enabled)
@@ -616,9 +685,7 @@ end
 -- How tall the Guild Sync tab's contents are, so the options window fits them
 guildPane.GetContentHeight = function()
     if currentSub == "relay" then return 330 end
-    local infoText = recInfo:GetText() or ""
-    local infoH = (infoText ~= "") and (recInfo:GetStringHeight() or 12) or 0
-    return 4 - REC_INFO_Y + 20 + infoH
+    return 4 + recBottom
 end
 SelectGuildPage("sync")
 guildPane:SetScript("OnShow", function()

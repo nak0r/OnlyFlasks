@@ -13,7 +13,8 @@ All notable changes to OnlyFlasks are listed here, newest first. The format foll
 - **Popups** when the guild record goes missing, goes back to an older write or is edited by hand: Restore / Use Guild Info's numbers / Not now.
 - **Relay (dormant)**: code for alts on accounts without an editing character to send counts to an online officer. Switched off (`RELAY_ENABLED = false` in Relay.lua): it sends and answers nothing and has no options page, commands or status lines.
 - **Bound guild** controls in the guild sync options: **Bind to <this character's guild>** and **Unbind**. Binding is limited to the guild the current character is a member of. Every bind, rebind and unbind asks first (including the first bind when guild mode is turned on); unwritten flasks for the old guild are set aside. Also `/of sync bind` and `/of sync unbind`.
-- **Guild record in the Guild Sync tab**: the same numbers and status lines as the statistics window's Guild tab, under the settings. The options window resizes to fit the open tab.
+- **Averages**: Avg/mo and Avg/wk columns and per-month/per-week totals on the Guild tab, over completed months and raid weeks only, in whole numbers, worked out locally from the record.
+- **Guild record in the Guild Sync tab**: everything on the statistics window's Guild tab except Group/Self (numbers, averages, status lines, notice and its buttons), under the settings. The options window resizes to fit the open tab.
 - **Windows come to the front** when clicked or opened; all OnlyFlasks windows share one layer (the main record window moved up to it).
 - **Options window with tabs** (Trading, Appearance, Debug, Data, Guild Sync). The Guild Sync tab holds the guild sync settings (`/of sync options`), `/of sync ...` commands, and backups of the last 10 Guild Information texts.
 - Log entries now record the giving character, their guild and whether the trade counted toward the guild.

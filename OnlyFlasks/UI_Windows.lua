@@ -241,6 +241,90 @@ do
     end
 end
 
+-- What the Guild tab shows below the numbers for this character: a notice and its buttons.
+-- report = true marks Group/Self, options = true the "Guild sync options" shortcut (the options tab
+-- leaves both out). Shared by the statistics window and Options > Guild Sync.
+function GuildTabState()
+    local role = GuildRole()
+    local g = ACCOUNT_DB.guild
+    local v = CurrentView((GuildRecordForDisplay()))
+    local me = UnitName("player")
+    local notice, actions
+    local function N(style, title, text) return { style = style, title = title, text = text } end
+    local function Actions(list) actions = list end
+    local refresh = { label = "Refresh", w = 74, fn = function() RefreshGuildData("button"); Print("Reading Guild Information...") end }
+    local group = { report = true, label = "Group", w = 64, fn = function() ReportGuildStatistics("group") end }
+    local self_ = { report = true, label = "Self", w = 54, fn = function() ReportGuildStatistics("self") end }
+    local options = { options = true, label = "Guild sync options", w = 140, fn = function() ShowGuildOptions(true) end }
+
+    if role == "off" then
+        notice = N("info", "Guild mode is off for " .. me,
+            "Turn it on to count this character's raid flasks toward the guild record in Guild Information. Local statistics keep counting either way.")
+        Actions({ { label = "Turn on guild mode", w = 140, fn = function() SetGuildMode(true) end }, options })
+    elseif role == "unbound" then
+        local cur = CurrentGuild()
+        notice = N("info", "No guild bound",
+            "Bind a guild so statistics count towards it. Until then, trades count toward local statistics only.")
+        if cur then
+            Actions({ { label = "Bind to <" .. cur .. ">", w = 180, fn = function() AskBindGuild() end }, options })
+        else
+            Actions({ options })
+        end
+    elseif role == "noguild" or role == "otherguild" then
+        local queued = DeltaTotal(g.pending)
+        for _, b in pairs(g.outbox or {}) do queued = queued + DeltaTotal(b.delta) end
+        local editor = AccountEditor()
+        local known = g.last ~= nil and editor ~= nil
+        notice = N("warn", known and ("Trades here are queued for <" .. tostring(g.bound) .. ">") or ("Trades here count locally only"),
+            known and string.format("%s is not in <%s>. Raid flask trades on this character are queued and added to the guild record the next time %s (or another character on this account that can edit its Guild Information) syncs.%s",
+                me, tostring(g.bound), editor, queued ~= 0 and ("\n|cffff9900Queued now: " .. queued .. " flask(s).|r") or "")
+            or string.format("%s is not in <%s>, and no character on this account that can edit its Guild Information has synced yet, so trades here count toward local statistics only.", me, tostring(g.bound)))
+        if role == "otherguild" then
+            Actions({ { label = "Bind to <" .. tostring(CurrentGuild()) .. ">", w = 180, fn = function() AskBindGuild() end }, options })
+        else
+            Actions({ options })
+        end
+    elseif not GS.infoLoaded and not v then
+        notice = N("info", "Reading Guild Information...", "This takes a few seconds after logging in.")
+        Actions({ refresh })
+    elseif GS.conflict and role == "writer" then
+        local k = GS.conflict.kind
+        notice = N("bad", "Guild sync paused",
+            (k == "missing" and "The flask record is missing from Guild Information.")
+            or (k == "older" and "Guild Information has an older flask record than the last one confirmed.")
+            or "The flask record in Guild Information was changed by hand.")
+        Actions({ group, self_, { label = "Resolve...", w = 90, fn = function() ShowGuildConflictPopup(GS.conflict) end }, refresh, left = 2 })
+    elseif not v and not g.last then
+        if role == "writer" then
+            notice = N("info", "No guild flask record yet",
+                "Start it with your local statistics as the starting point. You can check and change the numbers before anything is written.")
+            Actions({ { label = "Start record...", w = 110, fn = function() ShowImport() end }, refresh })
+        else
+            notice = N("info", "No guild flask record yet",
+                string.format("An officer of <%s> needs to start it from their OnlyFlasks statistics window. Until then, trades by %s count toward local statistics only.",
+                    tostring(g.bound), me))
+            Actions({ refresh })
+        end
+    elseif role == "writer" then
+        Actions({ group, self_, { label = "Sync now", w = 80, fn = function() GuildSyncNow() end }, refresh, left = 2 })
+    elseif role == "relay" then
+        Actions({ group, self_, { label = "Send via relay", w = 110, fn = function() RelayTick(true); Print("Looking for an officer to send your flask counts to.") end }, left = 2 })
+    else -- viewer: in the guild without edit rights
+        local editor = AccountEditor()
+        if editor then
+            local queued = DeltaTotal(g.pending)
+            notice = N("warn", "Trades here are queued for <" .. tostring(g.bound) .. ">",
+                string.format("%s can't edit Guild Information. Raid flask trades on this character are queued and added to the guild record the next time %s (or another character on this account that can edit it) syncs.%s",
+                    me, editor, queued ~= 0 and ("\n|cffff9900Queued now: " .. queued .. " flask(s).|r") or ""))
+        else
+            notice = N("info", "Viewing only",
+                me .. " can't edit Guild Information, and no character on this account that can has synced yet, so trades here count toward local statistics only.")
+        end
+        Actions({ group, self_, refresh, left = 2 })
+    end
+    return notice, actions or {}
+end
+
 ---------------------------------------------------------------------
 -- Statistics window: Local tab (lifetime totals, the record's Reset button does not touch these)
 -- and Guild tab (the shared record in Guild Information)
@@ -295,9 +379,11 @@ do
         { key = "year",     label = "Year",     x = 398, w = 58 },
     }
     local GUILD_COLS = {
-        { key = "gT", label = "Total", x = 258, w = 62 },
-        { key = "gM", label = "Month", x = 326, w = 62 },
-        { key = "gK", label = "Week",  x = 394, w = 62 },
+        { key = "gT",  label = "Total",  x = 168, w = 58 },
+        { key = "gM",  label = "Month",  x = 232, w = 46 },
+        { key = "gK",  label = "Week",   x = 284, w = 48 },
+        { key = "gAM", label = "Avg/mo", x = 338, w = 54 },
+        { key = "gAW", label = "Avg/wk", x = 398, w = 58 },
     }
     local HDR_Y = -66
 
@@ -483,90 +569,31 @@ do
     local function RefreshGuild()
         local role = GuildRole()
         local g = ACCOUNT_DB.guild
-        local v, lines = GuildRecordInfo()
-        local me = UnitName("player")
+        local v, lines, avg = GuildRecordInfo()
         local h = 0
         Vis(viewOnly, role == "viewer")
+        local DASH = "|cff6f6f6f–|r"
         for _, key in ipairs(FLASK_ORDER) do
             local row = statsFrame.rows[key]
             for _, c in ipairs({ "gT", "gM", "gK" }) do
                 local val = v and v[c:sub(2)][key]
-                row.cells[c]:SetText(val and tostring(val) or "|cff6f6f6f–|r")
+                row.cells[c]:SetText(val and tostring(val) or DASH)
             end
+            local am, aw = avg and avg.perMonth[key], avg and avg.perWeek[key]
+            row.cells.gAM:SetText(am and ("|cffcfe3ff" .. am .. "|r") or DASH)
+            row.cells.gAW:SetText(aw and ("|cffcfe3ff" .. aw .. "|r") or DASH)
         end
-        statsFrame.total:SetText(v and ("Guild total: |cffffd200" .. TotalOf(v.T) .. "|r") or "")
+        local totalText = v and ("Guild total: |cffffd200" .. TotalOf(v.T) .. "|r") or ""
+        if v and avg and (avg.totalMonth or avg.totalWeek) then
+            totalText = totalText .. "|cffcfe3ff" .. (avg.totalMonth and (" · " .. avg.totalMonth .. " per month") or "")
+                .. (avg.totalWeek and (" · " .. avg.totalWeek .. " per week") or "") .. "|r"
+        end
+        statsFrame.total:SetText(totalText)
         statsFrame.info:SetText(table.concat(lines, "\n"))
 
-        local refresh = { label = "Refresh", w = 74, fn = function() RefreshGuildData("button"); Print("Reading Guild Information...") end }
-        local group = { label = "Group", w = 64, fn = function() ReportGuildStatistics("group") end }
-        local self_ = { label = "Self", w = 54, fn = function() ReportGuildStatistics("self") end }
-        local options = { label = "Guild sync options", w = 140, fn = function() ShowGuildOptions(true) end }
-
-        if role == "off" then
-            h = ShowNotice("info", "Guild mode is off for " .. me,
-                "Turn it on to count this character's raid flasks toward the guild record in Guild Information. Local statistics keep counting either way.")
-            SetButtons({ { label = "Turn on guild mode", w = 140, fn = function() SetGuildMode(true) end }, options })
-        elseif role == "unbound" then
-            local cur = CurrentGuild()
-            h = ShowNotice("info", "No guild bound",
-                "Bind a guild so statistics count towards it. Until then, trades count toward local statistics only.")
-            if cur then
-                SetButtons({ { label = "Bind to <" .. cur .. ">", w = 180, fn = function() AskBindGuild() end }, options })
-            else
-                SetButtons({ options })
-            end
-        elseif role == "noguild" or role == "otherguild" then
-            local queued = DeltaTotal(g.pending)
-            for _, b in pairs(g.outbox or {}) do queued = queued + DeltaTotal(b.delta) end
-            local editor = AccountEditor()
-            local known = g.last ~= nil and editor ~= nil
-            h = ShowNotice("warn", known and ("Trades here are queued for <" .. tostring(g.bound) .. ">") or ("Trades here count locally only"),
-                known and string.format("%s is not in <%s>. Raid flask trades on this character are queued and added to the guild record the next time %s (or another character on this account that can edit its Guild Information) syncs.%s",
-                    me, tostring(g.bound), editor, queued ~= 0 and ("\n|cffff9900Queued now: " .. queued .. " flask(s).|r") or "")
-                or string.format("%s is not in <%s>, and no character on this account that can edit its Guild Information has synced yet, so trades here count toward local statistics only.", me, tostring(g.bound)))
-            if role == "otherguild" then
-                SetButtons({ { label = "Bind to <" .. tostring(CurrentGuild()) .. ">", w = 180, fn = function() AskBindGuild() end }, options })
-            else
-                SetButtons({ options })
-            end
-        elseif not GS.infoLoaded and not v then
-            h = ShowNotice("info", "Reading Guild Information...", "This takes a few seconds after logging in.")
-            SetButtons({ refresh })
-        elseif GS.conflict and role == "writer" then
-            local k = GS.conflict.kind
-            h = ShowNotice("bad", "Guild sync paused",
-                (k == "missing" and "The flask record is missing from Guild Information.")
-                or (k == "older" and "Guild Information has an older flask record than the last one confirmed.")
-                or "The flask record in Guild Information was changed by hand.")
-            SetButtons({ group, self_, { label = "Resolve...", w = 90, fn = function() ShowGuildConflictPopup(GS.conflict) end }, refresh, left = 2 })
-        elseif not v and not g.last then
-            if role == "writer" then
-                h = ShowNotice("info", "No guild flask record yet",
-                    "Start it with your local statistics as the starting point. You can check and change the numbers before anything is written.")
-                SetButtons({ { label = "Start record...", w = 110, fn = function() ShowImport() end }, refresh })
-            else
-                h = ShowNotice("info", "No guild flask record yet",
-                    string.format("An officer of <%s> needs to start it from their OnlyFlasks statistics window. Until then, trades by %s count toward local statistics only.",
-                        tostring(g.bound), me))
-                SetButtons({ refresh })
-            end
-        elseif role == "writer" then
-            SetButtons({ group, self_, { label = "Sync now", w = 80, fn = function() GuildSyncNow() end }, refresh, left = 2 })
-        elseif role == "relay" then
-            SetButtons({ group, self_, { label = "Send via relay", w = 110, fn = function() RelayTick(true); Print("Looking for an officer to send your flask counts to.") end }, left = 2 })
-        else -- viewer: in the guild without edit rights
-            local editor = AccountEditor()
-            if editor then
-                local queued = DeltaTotal(g.pending)
-                h = ShowNotice("warn", "Trades here are queued for <" .. tostring(g.bound) .. ">",
-                    string.format("%s can't edit Guild Information. Raid flask trades on this character are queued and added to the guild record the next time %s (or another character on this account that can edit it) syncs.%s",
-                        me, editor, queued ~= 0 and ("\n|cffff9900Queued now: " .. queued .. " flask(s).|r") or ""))
-            else
-                h = ShowNotice("info", "Viewing only",
-                    me .. " can't edit Guild Information, and no character on this account that can has synced yet, so trades here count toward local statistics only.")
-            end
-            SetButtons({ group, self_, refresh, left = 2 })
-        end
+        local notice, actions = GuildTabState()
+        if notice then h = ShowNotice(notice.style, notice.title, notice.text) end
+        SetButtons(actions)
         return h
     end
 

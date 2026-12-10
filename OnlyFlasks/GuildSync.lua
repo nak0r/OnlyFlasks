@@ -427,8 +427,31 @@ function GuildRecordForDisplay()
     return nil, nil
 end
 
+-- Average flasks per completed month and per completed week since the record began, as whole numbers.
+-- The current week and month are left out (they are not over yet). Worked out locally from the record.
+function GuildAverages(v)
+    if not v or not v.B then return nil end
+    local y, m, d = tostring(v.B):match("^(%d%d%d%d)(%d%d)(%d%d)$")
+    if not y then return nil end
+    local began = time({ year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = 0 }) - GS.serverOffset
+    local weeks = math.floor((WeekStart() - WeekStart(began)) / WEEK + 0.5)
+    local cy, cm = tonumber(ServerDate("%Y")), tonumber(ServerDate("%m"))
+    local months = (cy * 12 + cm) - (tonumber(y) * 12 + tonumber(m))
+    local a = { weeks = math.max(0, weeks), months = math.max(0, months), perWeek = {}, perMonth = {} }
+    local function avg(total, n) if n >= 1 then return math.floor(math.max(0, total) / n + 0.5) end end
+    local tw, tm = 0, 0
+    for _, k in ipairs(FLASK_ORDER) do
+        a.perWeek[k] = avg((v.T[k] or 0) - (v.K[k] or 0), a.weeks)
+        a.perMonth[k] = avg((v.T[k] or 0) - (v.M[k] or 0), a.months)
+        tw = tw + ((v.T[k] or 0) - (v.K[k] or 0))
+        tm = tm + ((v.T[k] or 0) - (v.M[k] or 0))
+    end
+    a.totalWeek, a.totalMonth = avg(tw, a.weeks), avg(tm, a.months)
+    return a
+end
+
 -- What the statistics window and the Guild Sync options show: the record as of now (month and week
--- rolled over) and its status lines
+-- rolled over), its status lines and its averages
 function GuildRecordInfo()
     local role = GuildRole()
     local g = G()
@@ -446,7 +469,12 @@ function GuildRecordInfo()
         if v.S then lines[#lines + 1] = string.format("Guild record <%s>: began %s · write #%d by %s",
             tostring(g.bound), FormatYMD(v.B), v.S or 0, tostring(v.W or "?")) end
     end
-    return v, lines
+    local avg = GuildAverages(v)
+    if avg then
+        lines[#lines + 1] = string.format("|cff8fb8ffAverages over %d completed week(s) and %d completed month(s) since %s|r",
+            avg.weeks, avg.months, FormatYMD(v.B))
+    end
+    return v, lines, avg
 end
 
 local function AckBatches(batches)
