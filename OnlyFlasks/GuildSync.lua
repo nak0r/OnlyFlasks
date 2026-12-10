@@ -740,6 +740,7 @@ function SetGuildMode(on)
     end
     Dbg(L_INFO, "GSYNC", "guild mode %s for %s", on and "on" or "off", tostring(UnitName("player")))
     if RefreshStats then RefreshStats() end
+    if RefreshOptions then RefreshOptions() end   -- the reset-prompt option follows guild sync
 end
 
 -- Keeps the old guild's unwritten flasks aside (not written anywhere) and forgets its record
@@ -763,6 +764,7 @@ function BindGuild()
     Print("Guild sync bound to <" .. name .. ">. Statistics count towards this guild.")
     RefreshGuildData("bind")
     if first and ShowStats then ShowStats(true, "guild") end
+    if RefreshOptions then RefreshOptions() end
 end
 
 function UnbindGuild()
@@ -773,6 +775,7 @@ function UnbindGuild()
     g.bound = nil
     Print("Guild sync unbound from <" .. old .. ">. Statistics count locally only until a guild is bound.")
     if RefreshStats then RefreshStats() end
+    if RefreshOptions then RefreshOptions() end
 end
 
 function RefreshGuildData(source)

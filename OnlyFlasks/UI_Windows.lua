@@ -820,7 +820,8 @@ IsGrouped = RaidModeOn
 function SyncGroupState()
     local groupedNow = IsGrouped()
     if UpdateTradeRecordButton then UpdateTradeRecordButton() end
-    if groupedNow and not wasGrouped and DB.askResetOnGroup then
+    -- never asked while this character syncs with a guild: the guild record keeps the history
+    if groupedNow and not wasGrouped and DB.askResetOnGroup and not GuildSyncActive() then
         StaticPopup_Show("ONLYFLASKS_GROUP_RESET")
     end
     if groupedNow ~= wasGrouped then ClearWhispered(true) end   -- joined or left: whisper again
@@ -838,10 +839,46 @@ function SyncGroupState()
     UpdatePanel()
 end
 
+-- Guild mode on for this character and a guild bound: the reset prompt is off
+function GuildSyncActive()
+    return CHAR_DB and CHAR_DB.guildMode and ACCOUNT_DB and ACCOUNT_DB.guild and ACCOUNT_DB.guild.bound and true or false
+end
+
+-- "Do not show again" checkbox on the reset prompt (StaticPopup has none of its own)
+local function ResetDontAskCheck(dialog)
+    if not dialog.ofDontAsk then
+        local name = "OnlyFlasksDontAsk" .. (dialog:GetName() or "")
+        local cb = CreateFrame("CheckButton", name, dialog, "UICheckButtonTemplate")
+        cb:SetSize(24, 24)
+        cb:SetPoint("BOTTOM", dialog, "BOTTOM", -50, 38)
+        _G[name .. "Text"]:SetText("Do not show again")
+        dialog.ofDontAsk = cb
+    end
+    return dialog.ofDontAsk
+end
+local function ApplyDontAsk(dialog)
+    local cb = dialog and dialog.ofDontAsk
+    if cb and cb:IsShown() and cb:GetChecked() then
+        DB.askResetOnGroup = false
+        Print("Won't ask to reset the flask record again. Turn it back on in Options > Trading.")
+        if RefreshOptions then RefreshOptions() end
+    end
+end
+
 StaticPopupDialogs["ONLYFLASKS_GROUP_RESET"] = {
     text = "You joined a group. Reset the flask record? Lifetime statistics will be kept.",
     button1 = YES, button2 = NO, timeout = 0, whileDead = 1, hideOnEscape = 1,
-    OnAccept = function()
+    OnShow = function(self)
+        local cb = ResetDontAskCheck(self)
+        cb:SetChecked(false); cb:Show()
+        self:SetHeight(self:GetHeight() + 26)
+    end,
+    OnHide = function(self)
+        if self.ofDontAsk then self.ofDontAsk:Hide() end
+    end,
+    OnCancel = function(self) ApplyDontAsk(self) end,
+    OnAccept = function(self)
+        ApplyDontAsk(self)
         if #DB.log > 0 then
             table.insert(DB.history, 1, { t = time(), log = DB.log })
             while #DB.history > 10 do table.remove(DB.history) end
@@ -1204,8 +1241,9 @@ do
     ActionButton(P, "Merge now", 364, -56, function() ConsolidateAll(); Print("Merging partial flask stacks in your bags.") end, 80)
     AddCheck(P, "Remember trinket choices from completed trades", -82,
         function() return DB.learn end, function(v) DB.learn = v end)
-    AddCheck(P, "Ask to reset flask record when joining a raid", -108,
+    local askResetCheck = AddCheck(P, "Ask to reset flask record when joining a raid", -108,
         function() return DB.askResetOnGroup end, function(v) DB.askResetOnGroup = v end)
+    local askTxtColor = { _G[askResetCheck:GetName() .. "Text"]:GetTextColor() }
     AddCheck(P, "Whisper raiders whose first trade item is not a trinket", -134,
         function() return DB.whisperNoTrinket end, function(v) DB.whisperNoTrinket = v end)
     AddCheck(P, "Automatically place detected flask into trade window", -160,
@@ -1301,6 +1339,17 @@ do
     RefreshOptions = function()
         if not DB or not optionsFrame:IsShown() then return end
         for _, cb in ipairs(checks) do cb:SetChecked(cb.get() and true or false) end
+        -- the reset prompt is off while this character syncs with a guild
+        local askTxt = _G[askResetCheck:GetName() .. "Text"]
+        if GuildSyncActive() then
+            askResetCheck:SetChecked(false); askResetCheck:Disable()
+            askTxt:SetText("Ask to reset flask record when joining a raid |cff808080(off while guild sync is on)|r")
+            askTxt:SetTextColor(0.5, 0.5, 0.5)
+        else
+            askResetCheck:Enable()
+            askTxt:SetText("Ask to reset flask record when joining a raid")
+            askTxt:SetTextColor(askTxtColor[1] or 1, askTxtColor[2] or 0.82, askTxtColor[3] or 0)
+        end
         borderStyleButton:SetText(BORDER.LABEL[DB.borderStyle] or BORDER.LABEL.original)
         lvlOpt:SetText("Debug level: " .. LEVEL_WORD[DB.dbg.level])
         overrideCount:SetText("Group overrides: |cffffd200" .. Len(DB.roles) .. "|r")

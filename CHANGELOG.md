@@ -27,6 +27,8 @@ All notable changes to OnlyFlasks are listed here, newest first. The format foll
 - `OnlyFlasks.lua` is split into modules (Core, Data, Trade, UI_Main, UI_Windows, Events) sharing one namespace. No behavior change from the split itself.
 - New per-character saved variable `OnlyFlasksPerCharDB` (guild mode switch).
 - **Ask to reset flask record when joining a raid** is now off by default. Installs upgrading from 0.12 have it turned off once; turn it back on in Options › Trading.
+- The reset prompt has a **Do not show again** checkbox (turns the option off; turn it back on in Options › Trading).
+- The reset prompt never shows while this character has guild mode on with a guild bound; the option is greyed out ("off while guild sync is on") and comes back when guild mode is off or the guild is unbound.
 - **Auto-place is on by default.** Installs upgrading from 0.12 have it turned on once; turn it off in Options › Trading or with `/of autoplace`.
 - **Over-limit warnings only show in a raid group**: the trade panel's **Over limit** line and the chat warnings (auto-place trinket offer, "is now over the limit") are skipped outside a raid. Clicking a flask button for someone at the limit still explains why nothing was placed.
 - **Unbind and rebind confirmations** now show an orange warning that the change applies to every character on the account.
