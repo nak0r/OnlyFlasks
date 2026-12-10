@@ -48,6 +48,8 @@ Built for guild raids where raiders place a trinket in the "will not be traded" 
    Confirm `Interface\AddOns\OnlyFlasks\OnlyFlasks.toc` exists.
 2. Restart the game or `/reload`, and ensure **OnlyFlasks** is enabled on the AddOns screen.
 
+**Upgrading:** delete the old `OnlyFlasks` folder before extracting the new one (keep the folder name exactly `OnlyFlasks`), then restart the game. Your saved data carries over; back up the `WTF` folder first if you want to be able to go back. See the changelog for settings that change on the first login.
+
 ## Usage
 
 1. A raider trades their trinket to you which populates the "will not be traded" box. The **OnlyFlasks** panel opens next to the trade window (shown in a raid when you are leader or assistant; hidden outside a raid, which switches automatically as you join or leave). The **ON/OFF** tag in the `/of` window title shows whether raid mode is active; hover it for details.
@@ -90,7 +92,8 @@ With `autogroup` enabled (default), trading a trinket that maps to Stoneblood or
 Local statistics are account-wide and always count. Guild sync adds a shared record in Guild Information on top of them.
 
 - **Turn it on per character** in the stats window's **Guild** tab or with `/of sync on`. Turning it on the first time asks to bind the account to that character's guild; every character on the account syncs with that one guild. You can only bind to a guild the current character is a member of, and binding, rebinding and unbinding always ask first. Unbinding or rebinding applies to every character on the account, and the confirmation says so. A character outside the bound guild (with guild mode on) queues its raid trades for the bound guild; they're written the next time a character on this account that can edit its Guild Information syncs, and the Guild tab says so.
-- **The record** is one line at the end of Guild Information: `[OF:B=<began>;S=<write #>;W=<writer>;T=<total>;M=<month>:<counts>;K=<week>:<counts>]`, about 100 characters. Only that line is ever replaced; the rest of the text is left exactly as it was, and the previous text is backed up (last 10, `/of sync backup`).
+- **The record** is one line at the end of Guild Information: `[OF:B=<began>;S=<write #>;W=<writer>;T=<total>;M=<month>:<counts>;K=<week>:<counts>]`, up to 130 characters. Only that line is ever replaced; the rest of the text is left exactly as it was (text that merely looks like a record, such as `[OF:]`, is never touched), and the previous text is backed up (last 10, `/of sync backup`).
+- **Guild Sync options** (`/of sync options`): guild mode for this character; the **Bound guild** row with one button, **Unbind** while a guild is bound or **Bind to <this character's guild>** while none is (to switch guilds, unbind and then bind); weekly reset and fallback; sync cooldown; a chat line per write; backups; and below them the same guild record, status rows and notice as the Guild tab.
 - **Statistics window:** while a guild is bound it shows only the guild record; the **Local** tab is disabled. Local statistics keep counting and show again after **Unbind**.
 - **Guild mode off:** a character with guild mode off shows no guild record or sync information (the Guild tab only offers **Turn on guild mode**, the Guild Sync options show only the checkbox) and can use the **Local** tab even while a guild is bound.
 - **Roles** are chosen automatically:
@@ -150,9 +153,13 @@ Account-wide data is saved on logout or `/reload` to:
 WTF\Account\<ACCOUNT>\SavedVariables\OnlyFlasks.lua
 ```
 
-- **`OnlyFlasksCharDB`**: Account-wide record, last 10 archived sessions, overrides, trinket mappings, settings, and debug log (last 500 lines).
-- **`OnlyFlasksAccountDB`**: Lifetime and periodic (`Day`/`Week`/`Month`/`Year`) flask statistics (only trades made in a raid).
+- **`OnlyFlasksCharDB`**: Account-wide record, last 10 archived sessions, overrides, trinket mappings, settings, and debug log (last 500 lines). Non-trade lines found in the record are kept aside in `strayLog`.
+- **`OnlyFlasksAccountDB`**: Lifetime and periodic (`Day`/`Week`/`Month`/`Year`) flask statistics (only trades made in a raid), plus the guild sync data under `guild`: bound guild, unwritten flasks, the last confirmed and last synced record, the account's characters that can edit Guild Information, weekly reset settings and the last 10 Guild Information backups.
 - **`OnlyFlasksDB`**: Legacy pre-`0.10.5` table migrated once automatically.
+
+Per character (`WTF\Account\<ACCOUNT>\<Realm>\<Character>\SavedVariables\OnlyFlasks.lua`):
+
+- **`OnlyFlasksPerCharDB`**: guild mode on or off for that character.
 
 ## Troubleshooting and debug log
 

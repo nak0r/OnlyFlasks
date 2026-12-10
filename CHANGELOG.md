@@ -4,6 +4,11 @@ All notable changes to OnlyFlasks are listed here, newest first. The format foll
 
 ## [0.13.0] - unreleased
 
+### Upgrading from 0.12.1
+- Saved data carries over: the flask record, session history, statistics, raider groups, trinket mappings and settings use the same saved variables. Guild mode adds one per-character setting and starts off, so nothing touches Guild Information until it is turned on.
+- On the first login, **auto-place** is switched on and **Ask to reset flask record** is switched off (the new defaults); change them in Options › Trading. Non-trade lines in the flask record are moved to a separate list instead of causing errors.
+- Replace the whole `OnlyFlasks` folder and restart the game.
+
 ### Added
 - **Guild sync**: an optional shared flask record (total, month, raid week) at the end of the Guild Information tab. Per-character guild mode, one bound guild per account, automatic roles (writer, or queued for a writer on the same account), unwritten counts that are cleared only after a write shows up, and protection against two officers writing at once.
 - **Statistics window tabs**: **Local** (unchanged numbers) and **Guild <name>**. While a guild is bound, only the Guild tab is shown and **Local** is disabled (local statistics still count; Reset statistics is in Options › Data), with status lines, a notice for the current state and buttons that fit it (Sync now, Refresh, Start record).
@@ -25,11 +30,11 @@ All notable changes to OnlyFlasks are listed here, newest first. The format foll
 - **Guild Information that reads as empty is never written over** when this guild had text before (a backup or an earlier record): every write, including the import, **Sync now** and Restore, waits until the text has loaded or has stayed empty for a minute. An empty read in that window no longer raises the "record is missing" popup. Writes before Guild Information has loaded at all are refused even when started by hand.
 - A write that took longer than 2 minutes to show up in Guild Information was queued again, and if it then showed up, the next write counted those flasks twice. The wait is now 10 minutes, and a write that shows up after that has its flasks taken back out of the queue.
 - With Guild Information too full, a writer retried every few seconds and printed "Not enough room" each time. It now warns once and waits until the guild text changes (**Sync now** still tries and reports).
-- Guild Sync options: the **Bound guild** row has one button, **Unbind** while a guild is bound and **Bind to <guild>** (this character's guild) while none is; the separate Change guild row is gone. The line under it matches the state, and the guild record section no longer repeats the bind button. **Bind to <guild>** buttons are sized to fit a typical 24-character guild name and grow only if the name needs more room.
 - A character that left the bound guild, lost edit rights or turned guild mode off was still named as the account's writer ("<name> writes for this account"). It now drops itself from the account's writers once it can no longer write, and is added back the next time it syncs with edit rights.
 - The flask record ignores entries that aren't trades (e.g. a message written by another build sharing the same saved variables) instead of erroring with "table index is nil"; such entries are moved to `strayLog` on login.
 
 ### Changed
+- Guild Sync options: the **Bound guild** row has one button, **Unbind** while a guild is bound and **Bind to <guild>** (this character's guild) while none is; the separate Change guild row is gone. The line under it matches the state, and the guild record section no longer repeats the bind button. **Bind to <guild>** buttons are sized to fit a typical 24-character guild name and grow only if the name needs more room.
 - **Prefix report lines with 'OnlyFlasks: '** moved to the top of Options › Appearance (border and opacity below it, spaced out), and now also applies to reports printed in your own chat (Self): with it off (the default) those lines are plain; with it on they carry the OnlyFlasks tag. The lifetime statistics report now reads "Lifetime flask statistics (…)" and follows the same setting.
 - `OnlyFlasks.lua` is split into modules (Core, Data, Trade, UI_Main, UI_Windows, Events) sharing one namespace. No behavior change from the split itself.
 - New per-character saved variable `OnlyFlasksPerCharDB` (guild mode switch).
