@@ -455,18 +455,23 @@ boundSub:SetPoint("TOPLEFT", 20, -68); boundSub:SetWidth(424); boundSub:SetJusti
 OptLabel(syncPage, "Change guild", -94)
 -- binding is limited to this character's guild
 local bindBtn = OptButton(syncPage, "", 134, -90, 160, function() AskBindGuild() end)
--- one fixed width for every "Bind to <guild>" button that comfortably fits the longest guild name
--- (24 characters), measured once with the button font
-local bindWidth
-function BindButtonWidth()
-    if bindWidth then return bindWidth end
-    local fs = syncPage:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    fs:SetText("Bind to <" .. string.rep("N", 24) .. ">")
-    local w = fs.GetStringWidth and fs:GetStringWidth()
-    fs:Hide()
-    if not w or w <= 0 then return 260 end      -- font not ready yet: measure again next time
-    bindWidth = math.max(200, math.min(310, math.ceil(w + 28)))
-    return bindWidth
+-- Width for every "Bind to <guild>" button: fits a typical 24-character guild name (ordinary mixed-case
+-- letters, measured once in the button font), and grows only if this guild's name needs more room.
+local BIND_SAMPLE = "Bind to <Knights of the Frozen Th>"   -- 24-character name
+local measureFS
+local function TextWidth(text)
+    measureFS = measureFS or syncPage:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    measureFS:SetText(text); measureFS:Hide()
+    local w = measureFS.GetStringWidth and measureFS:GetStringWidth()
+    return (w and w > 0) and w or nil
+end
+local sampleWidth
+function BindButtonWidth(guild)
+    sampleWidth = sampleWidth or TextWidth(BIND_SAMPLE)
+    local w = sampleWidth or 200
+    local own = guild and TextWidth("Bind to <" .. guild .. ">")
+    if own and own > w then w = own end
+    return math.min(310, math.ceil(w + 24))
 end
 -- shown instead of the button when there is nothing to bind
 local bindNote = syncPage:CreateFontString(nil, "OVERLAY", "GameFontDisable")
@@ -752,7 +757,7 @@ function RefreshGuildOptions()
         bindNote:Show()
     else
         bindNote:Hide()
-        bindBtn:SetWidth(BindButtonWidth())
+        bindBtn:SetWidth(BindButtonWidth(cur))
         bindBtn:SetText("Bind to <" .. cur .. ">")
         bindBtn:Enable(); bindBtn:Show()
     end

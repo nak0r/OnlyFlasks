@@ -302,7 +302,7 @@ function GuildTabState()
         notice = N("info", "No guild bound",
             "Bind a guild so statistics count towards it. Until then, trades count toward local statistics only.")
         if cur then
-            Actions({ { label = "Bind to <" .. cur .. ">", w = BindButtonWidth and BindButtonWidth() or 260, bind = true, fn = function() AskBindGuild() end }, options })
+            Actions({ { label = "Bind to <" .. cur .. ">", w = BindButtonWidth and BindButtonWidth(cur) or 220, bind = true, fn = function() AskBindGuild() end }, options })
         else
             Actions({ options })
         end
@@ -319,7 +319,7 @@ function GuildTabState()
                 string.format("%s isn't in <%s>, and no character on this account that can edit its Guild Information has synced yet.", me, tostring(g.bound)))
         end
         if role == "otherguild" then
-            Actions({ { label = "Bind to <" .. tostring(CurrentGuild()) .. ">", w = BindButtonWidth and BindButtonWidth() or 260, bind = true, fn = function() AskBindGuild() end }, options })
+            Actions({ { label = "Bind to <" .. tostring(CurrentGuild()) .. ">", w = BindButtonWidth and BindButtonWidth(CurrentGuild()) or 220, bind = true, fn = function() AskBindGuild() end }, options })
         else
             Actions({ options })
         end
