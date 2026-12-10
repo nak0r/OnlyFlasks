@@ -5,20 +5,20 @@ All notable changes to OnlyFlasks are listed here, newest first. The format foll
 ## [0.13.0] - unreleased
 
 ### Added
-- **Guild sync**: an optional shared flask record (total, month, raid week) at the end of the Guild Information tab. Per-character guild mode, one bound guild per account, automatic roles (writer, relay sender, viewer), unwritten counts that are cleared only after a write shows up, and protection against two officers writing at once.
-- **Statistics window tabs**: **Local** (unchanged numbers) and **Guild <name>**. While a guild is bound, only the Guild tab is shown and **Local** is disabled (local statistics still count; Reset statistics is in Options › Data), with status lines, a notice for the current state and buttons that fit it (Sync now, Read Info/Refresh, Start record, Send via relay, Turn on relay).
+- **Guild sync**: an optional shared flask record (total, month, raid week) at the end of the Guild Information tab. Per-character guild mode, one bound guild per account, automatic roles (writer, or queued for a writer on the same account), unwritten counts that are cleared only after a write shows up, and protection against two officers writing at once.
+- **Statistics window tabs**: **Local** (unchanged numbers) and **Guild <name>**. While a guild is bound, only the Guild tab is shown and **Local** is disabled (local statistics still count; Reset statistics is in Options › Data), with status lines, a notice for the current state and buttons that fit it (Sync now, Refresh, Start record).
 - **Last synced record**: characters outside the bound guild (or with guild mode off) still see the bound guild's statistics on the Guild tab, kept per account from the last successful sync by a character in the bound guild, with when and by whom it was synced.
-- **Queued trades from outside the guild**: raid trades by characters with guild mode on who are not in the bound guild are queued for it and written by the next character on this account that can edit its Guild Information (or sent through the relay). The Guild tab, the officer's status lines and a one-time chat line say they are queued, and by whom.
+- **Queued trades from characters that can't write**: raid trades by characters with guild mode on that can't edit Guild Information (in the guild without edit rights, outside it, or in no guild) are queued and written by the next character on this account that can. Each account needs at least one such character; without one, trades count locally only. The Guild tab, the officer's status lines and a one-time chat line say they are queued, and by whom.
 - **One-time import** to start a guild record from local statistics, with editable numbers and a guild-member hint. When Guild Information is too full, a large warning says how many characters to remove and **Write to Guild Info** is disabled. Binding a guild for the first time opens the statistics on the Guild tab.
 - **Popups** when the guild record goes missing, goes back to an older write or is edited by hand: Restore / Use Guild Info's numbers / Not now.
-- **Relay**: alts that can't edit Guild Information send their counts to an online officer over hidden addon messages. Trusted list per account with a Trust & apply / Apply once / Reject / Never ask about this character popup for unknown senders. Blocked characters are ignored silently (they get a rejection so they stop resending); edit the blocked list in the guild sync options or with `/of relay block|unblock|blocked`.
+- **Relay (dormant)**: code for alts on accounts without an editing character to send counts to an online officer. Switched off (`RELAY_ENABLED = false` in Relay.lua): it sends and answers nothing and has no options page, commands or status lines.
 - **Bound guild** controls in the guild sync options: **Bind to <this character's guild>** and **Unbind**. Binding is limited to the guild the current character is a member of. Every bind, rebind and unbind asks first (including the first bind when guild mode is turned on); unwritten flasks for the old guild are set aside. Also `/of sync bind` and `/of sync unbind`.
-- **Options window with tabs** (Trading, Appearance, Debug, Data, Guild Sync). The Guild Sync tab has **Sync** and **Relay** pages (`/of sync options`), `/of sync ...` and `/of relay ...` commands, and backups of the last 10 Guild Information texts.
+- **Options window with tabs** (Trading, Appearance, Debug, Data, Guild Sync). The Guild Sync tab holds the guild sync settings (`/of sync options`), `/of sync ...` commands, and backups of the last 10 Guild Information texts.
 - Log entries now record the giving character, their guild and whether the trade counted toward the guild.
 
 ### Changed
 - `OnlyFlasks.lua` is split into modules (Core, Data, Trade, UI_Main, UI_Windows, Events) sharing one namespace. No behavior change from the split itself.
-- New per-character saved variable `OnlyFlasksPerCharDB` (guild mode and relay switches).
+- New per-character saved variable `OnlyFlasksPerCharDB` (guild mode switch).
 - A record written by the 0.11 test build is read and upgraded on the next write (its total and began date carry over; month and week start fresh).
 
 ## [0.12.1]

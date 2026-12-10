@@ -304,7 +304,7 @@ function GuildRole()
     if not cur then return "noguild" end
     if not InBoundGuild() then return "otherguild" end
     if CanWriteGuildInfo() then return "writer" end
-    if CHAR_DB.relay then return "relay" end
+    if RELAY_ENABLED and CHAR_DB.relay then return "relay" end
     return "viewer"
 end
 
@@ -314,12 +314,35 @@ function GuildRecordKnown()
 end
 
 -- Should a trade by this character count toward the guild?
--- Characters outside the bound guild (guild mode on) queue their trades for it: a character on this
--- account that can write (or relay) for the bound guild adds them the next time it syncs.
+-- Characters on this account that can edit the bound guild's Guild Information (seen when they sync)
+function NoteEditor()
+    if CanWriteGuildInfo() then
+        local g = G()
+        g.editors = g.editors or {}
+        g.editors[UnitName("player")] = time()
+    end
+end
+
+-- One of this account's characters that can edit Guild Information, or nil
+function AccountEditor()
+    local best, at
+    for name, t in pairs(G().editors or {}) do
+        if not at or t > at then best, at = name, t end
+    end
+    return best
+end
+
+-- Writers count straight away. Characters that can't write (in the guild without edit rights, outside the
+-- guild, or in no guild) queue their trades when this account has a character that can edit Guild
+-- Information: that character writes them the next time it syncs. Otherwise they count locally only.
 function GuildCountsTrades()
     local role = GuildRole()
-    if not (role == "writer" or role == "relay" or role == "otherguild" or role == "noguild") then return false end
-    return G().last ~= nil or (GS.view ~= nil and InBoundGuild())
+    local known = G().last ~= nil or (GS.view ~= nil and InBoundGuild())
+    if role == "writer" or role == "relay" then return known end
+    if role == "viewer" or role == "otherguild" or role == "noguild" then
+        return known and AccountEditor() ~= nil
+    end
+    return false
 end
 
 -- How many of the queued flasks came from characters outside the bound guild, by name
@@ -346,14 +369,14 @@ function GuildOnFlasksGiven(key, n, t)
     p.m[mk] = AddCounts(p.m[mk] or Zero(), c)
     p.k[kk] = AddCounts(p.k[kk] or Zero(), c)
     Dbg(L_INFO, "GSYNC", "counted %d x %s toward the guild (unwritten: %d)", n, key, DeltaTotal(p))
-    if not InBoundGuild() then
+    if GuildRole() ~= "writer" and GuildRole() ~= "relay" then
         local g, me = G(), UnitName("player")
         g.pendingBy = g.pendingBy or {}
         g.pendingBy[me] = (g.pendingBy[me] or 0) + n
         if not GS.toldQueued then
             GS.toldQueued = true
-            Print(string.format("|cffff9900Queued:|r flasks given by %s are queued for <%s>. They are added to the guild record the next time a character on this account that can edit <%s> Guild Information syncs.",
-                me, tostring(g.bound), tostring(g.bound)))
+            Print(string.format("|cffff9900Queued:|r flasks given by %s are queued for <%s>. They are added to the guild record the next time %s (or another character on this account that can edit <%s> Guild Information) syncs.",
+                me, tostring(g.bound), tostring(AccountEditor()), tostring(g.bound)))
         end
     end
     QueueGuildWrite("trade")
@@ -461,6 +484,7 @@ function ReadGuildInfo(source)
     end
     GS.infoLoaded = true
     GS.lastReadAt = time()
+    NoteEditor()
     local parsed = ParseBlock(text)
     local g = G()
     ConfirmInflight(parsed)
@@ -684,7 +708,7 @@ local function SetAside(g)
         g.setAside = g.setAside or {}
         table.insert(g.setAside, { guild = g.bound, pending = g.pending, inflight = g.inflight, t = time() })
     end
-    g.pending, g.inflight, g.last, g.lastWrite, g.snapshot, g.pendingBy = NewDelta(), nil, nil, nil, nil, nil
+    g.pending, g.inflight, g.last, g.lastWrite, g.snapshot, g.pendingBy, g.editors = NewDelta(), nil, nil, nil, nil, nil, nil
     GS.view, GS.conflict, GS.askedConflict, GS.infoLoaded = nil, nil, {}, false
 end
 
@@ -801,11 +825,12 @@ function GuildStatusLines()
         lines[#lines + 1] = s
         local outside, names = QueuedFromOutside()
         if outside > 0 then
-            lines[#lines + 1] = "|cffff9900Includes " .. outside .. " queued by characters outside the guild: " .. table.concat(names, ", ") .. "|r"
+            lines[#lines + 1] = "|cffff9900Includes " .. outside .. " queued by characters that can't write: " .. table.concat(names, ", ") .. "|r"
         end
         lines[#lines + 1] = "Permission: |cff20ff20can edit Guild Information|r"
-        local trusted = Len(g.trusted)
-        lines[#lines + 1] = "Relay: " .. (CHAR_DB.relay and "|cff20ff20on|r" or "off") .. string.format(" · %d trusted character(s)", trusted)
+        if RELAY_ENABLED then
+            lines[#lines + 1] = "Relay: " .. (CHAR_DB.relay and "|cff20ff20on|r" or "off") .. string.format(" · %d trusted character(s)", Len(g.trusted))
+        end
         local other, block, max = GuildInfoSpace()
         lines[#lines + 1] = string.format("Guild Info space: %d / %d (guild text %d, flask record %d)", other + block, max, other, block)
     elseif role == "relay" then

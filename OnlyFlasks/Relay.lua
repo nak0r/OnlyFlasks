@@ -12,6 +12,11 @@ setfenv(1, ns.env)
 --   REJ <id>         whisper to the alt: the officer rejected the batch (also sent to blocked senders, so they stop resending)
 -- Sender names come from the server, so the trusted list is keyed by character name.
 
+-- The relay is dormant: every account is expected to have a character that can edit Guild Information.
+-- While this is false the relay sends and answers nothing and has no trace in the windows or commands.
+-- Set it to true to bring the relay back (options Relay page, /of relay, Guild tab relay states).
+RELAY_ENABLED = false
+
 RELAY_PREFIX = "OnlyFlasks"
 local RESEND_AFTER = 120
 local HELLO_EVERY = 60
@@ -115,6 +120,7 @@ end
 
 -- Called every 15 s and by the "Send via relay" button
 function RelayTick(force)
+    if not RELAY_ENABLED then return end
     if not CHAR_DB or GuildRole() ~= "relay" then
         if CHAR_DB and CHAR_DB.relay and GuildRole() == "writer" then RelayOfficerTick() end
         return
@@ -246,7 +252,7 @@ end
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("CHAT_MSG_ADDON")
 ev:SetScript("OnEvent", Safe("RelayEvent", function(_, _, prefix, msg, chan, sender)
-    if prefix ~= RELAY_PREFIX or not DB or not CHAR_DB then return end
+    if not RELAY_ENABLED or prefix ~= RELAY_PREFIX or not DB or not CHAR_DB then return end
     if not sender or sender == UnitName("player") then return end
     sender = sender:match("^([^%-]+)") or sender
     Dbg(L_TRACE, "RELAY", "got %s %s from %s", tostring(chan), tostring(msg), sender)

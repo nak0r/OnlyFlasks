@@ -307,7 +307,7 @@ local function SlashHandler(msg)
     elseif cmd == "sync" or cmd == "guild" then
         GuildSlash(rest)
 
-    elseif cmd == "relay" then
+    elseif cmd == "relay" and RELAY_ENABLED then
         RelaySlash(rest)
 
     elseif cmd == "autogroup" then
@@ -324,7 +324,7 @@ local function SlashHandler(msg)
         Print("/of test (load 25 fake raiders with fake flask counts for testing reports) | /of test clear")
         Print("/of debug [on|off|level <error|info|trace>|clear|dump|echo]  (no argument opens the log window)")
         Print("/of sync [status|on|off|now|read|bind|unbind|import|options|cooldown <s>|reset <day> [hour]|backup [n]]  (guild flask record in Guild Information)")
-        Print("/of relay [status|on|off|send|trust|untrust <name>|list|block|unblock <name>|blocked]  (alts send counts to an officer)")
+        if RELAY_ENABLED then Print("/of relay [status|on|off|send|trust|untrust <name>|list|block|unblock <name>|blocked]  (alts send counts to an officer)") end
         Print("/of options (all settings in one window) | /of opacity <20-100> | /of border [original|modern|flat] | /of trinkets | /of overrides (list windows)")
     end
 end

@@ -500,7 +500,7 @@ do
         if role == "writer" or role == "relay" or role == "viewer" then
             if v or g.last then lines = GuildStatusLines() end
         end
-        if role == "relay" then
+        if role == "relay" and RELAY_ENABLED then
             for _, l in ipairs(RelayStatusLines()) do lines[#lines + 1] = l end
         end
         if snap and v then
@@ -533,11 +533,12 @@ do
         elseif role == "noguild" or role == "otherguild" then
             local queued = DeltaTotal(g.pending)
             for _, b in pairs(g.outbox or {}) do queued = queued + DeltaTotal(b.delta) end
-            local known = g.last ~= nil
-            h = ShowNotice("warn", known and ("Trades here are queued for <" .. tostring(g.bound) .. ">") or "Guild record not started yet",
-                known and string.format("%s is not in <%s>. Raid flask trades on this character are queued and added to the guild record the next time a character on this account that can edit its Guild Information syncs.%s",
-                    me, tostring(g.bound), queued ~= 0 and ("\n|cffff9900Queued now: " .. queued .. " flask(s).|r") or "")
-                or string.format("%s is not in <%s>, and no guild record has been synced on this account yet, so trades here count toward local statistics only.", me, tostring(g.bound)))
+            local editor = AccountEditor()
+            local known = g.last ~= nil and editor ~= nil
+            h = ShowNotice("warn", known and ("Trades here are queued for <" .. tostring(g.bound) .. ">") or ("Trades here count locally only"),
+                known and string.format("%s is not in <%s>. Raid flask trades on this character are queued and added to the guild record the next time %s (or another character on this account that can edit its Guild Information) syncs.%s",
+                    me, tostring(g.bound), editor, queued ~= 0 and ("\n|cffff9900Queued now: " .. queued .. " flask(s).|r") or "")
+                or string.format("%s is not in <%s>, and no character on this account that can edit its Guild Information has synced yet, so trades here count toward local statistics only.", me, tostring(g.bound)))
             if role == "otherguild" then
                 SetButtons({ { label = "Bind to <" .. tostring(CurrentGuild()) .. ">", w = 180, fn = function() AskBindGuild() end }, options })
             else
@@ -568,10 +569,18 @@ do
             SetButtons({ group, self_, { label = "Sync now", w = 80, fn = function() GuildSyncNow() end }, refresh, left = 2 })
         elseif role == "relay" then
             SetButtons({ group, self_, { label = "Send via relay", w = 110, fn = function() RelayTick(true); Print("Looking for an officer to send your flask counts to.") end }, left = 2 })
-        else -- viewer
-            h = ShowNotice("info", "Viewing only",
-                me .. " can't edit Guild Information, so trades here count toward local statistics only. Turn on the relay to send them to an officer for approval.")
-            SetButtons({ group, self_, { label = "Turn on relay", w = 100, fn = function() CHAR_DB.relay = true; Print("Relay turned on for " .. me .. "."); RefreshStats() end }, refresh, left = 2 })
+        else -- viewer: in the guild without edit rights
+            local editor = AccountEditor()
+            if editor then
+                local queued = DeltaTotal(g.pending)
+                h = ShowNotice("warn", "Trades here are queued for <" .. tostring(g.bound) .. ">",
+                    string.format("%s can't edit Guild Information. Raid flask trades on this character are queued and added to the guild record the next time %s (or another character on this account that can edit it) syncs.%s",
+                        me, editor, queued ~= 0 and ("\n|cffff9900Queued now: " .. queued .. " flask(s).|r") or ""))
+            else
+                h = ShowNotice("info", "Viewing only",
+                    me .. " can't edit Guild Information, and no character on this account that can has synced yet, so trades here count toward local statistics only.")
+            end
+            SetButtons({ group, self_, refresh, left = 2 })
         end
         return h
     end

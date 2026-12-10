@@ -357,7 +357,7 @@ function ShowImport()
 end
 
 ---------------------------------------------------------------------
--- Guild sync options: the Guild Sync tab of the options window, split into Sync and Relay pages
+-- Guild sync options: the Guild Sync tab of the options window (a Relay page too when the relay is enabled)
 ---------------------------------------------------------------------
 local guildPane = OptionsPane("guild")
 local subPanes, subButtons = {}, {}
@@ -374,13 +374,16 @@ local function SelectGuildPage(id)
     end
 end
 
-for i, s in ipairs({ { id = "sync", label = "Sync" }, { id = "relay", label = "Relay" } }) do
+local PAGES = RELAY_ENABLED and { { id = "sync", label = "Sync" }, { id = "relay", label = "Relay" } }
+    or { { id = "sync", label = "Sync" } }
+for i, s in ipairs(PAGES) do
     local b = CreateFrame("Button", nil, guildPane, "UIPanelButtonTemplate")
     b:SetSize(70, 20); b:SetPoint("TOPLEFT", 16 + (i - 1) * 74, -4); b:SetText(s.label)
     b:SetScript("OnClick", function() SelectGuildPage(s.id); RefreshGuildOptions() end)
     subButtons[s.id] = b
+    if #PAGES == 1 then b:Hide() end      -- a single page needs no page buttons
     local p = CreateFrame("Frame", nil, guildPane)
-    p:SetPoint("TOPLEFT", 0, -32)
+    p:SetPoint("TOPLEFT", 0, #PAGES == 1 and -4 or -32)
     p:SetPoint("BOTTOMRIGHT", 0, 0)
     p:Hide()
     subPanes[s.id] = p
@@ -467,7 +470,9 @@ OptButton(syncPage, "View", 364, -218, 80, function()
     end
 end)
 
--- Relay page
+-- Relay page (only built when the relay is enabled)
+local trustList, blockList
+if relayPage then
 OptCheck(relayPage, "Relay for this character", -4,
     function() return CHAR_DB.relay end, function(v) CHAR_DB.relay = v end,
     "Officers write counts sent by trusted alts. Alts send their counts to an online officer.")
@@ -521,10 +526,11 @@ local function NameList(parent, title, y, rowCount, emptyText, rowButton, onRow,
     return l
 end
 
-local trustList = NameList(relayPage, "Trusted characters |cff9a9a9a(shared by this account)|r", -60, 4,
+trustList = NameList(relayPage, "Trusted characters |cff9a9a9a(shared by this account)|r", -60, 4,
     "No trusted characters yet.", "Remove", RelayUntrust, "Add", RelayTrust, "OnlyFlasksGuildTrustAdd")
-local blockList = NameList(relayPage, "Blocked characters |cff9a9a9a(never asked about, shared by this account)|r", -214, 2,
+blockList = NameList(relayPage, "Blocked characters |cff9a9a9a(never asked about, shared by this account)|r", -214, 2,
     "No blocked characters.", "Unblock", RelayUnblock, "Block", RelayBlock, "OnlyFlasksGuildBlockAdd")
+end
 
 function RefreshGuildOptions()
     if not CHAR_DB or not guildPane:IsVisible() then return end
@@ -545,8 +551,8 @@ function RefreshGuildOptions()
     hourBtn:SetText(string.format("%02d:00", g.fallbackHour or 0))
     if not cdBox.editing then cdBox:SetText(tostring(DB.syncCooldown or 120)) end
     backupText:SetText(#g.backups .. " saved copies of Guild Information")
-    trustList.Fill(RelayTrustedNames(), "/of relay list")
-    blockList.Fill(RelayBlockedNames(), "/of relay blocked")
+    if trustList then trustList.Fill(RelayTrustedNames(), "/of relay list") end
+    if blockList then blockList.Fill(RelayBlockedNames(), "/of relay blocked") end
     if RefreshStats then RefreshStats() end
 end
 SelectGuildPage("sync")
@@ -570,7 +576,7 @@ function GuildSlash(rest)
     if sub == "" or sub == "status" then
         Print("Guild sync: " .. GuildRole() .. " · bound guild " .. Guild())
         for _, l in ipairs(GuildStatusLines()) do Print(l) end
-        if GuildRole() == "relay" then for _, l in ipairs(RelayStatusLines()) do Print(l) end end
+        if GuildRole() == "relay" and RELAY_ENABLED then for _, l in ipairs(RelayStatusLines()) do Print(l) end end
     elseif sub == "on" or sub == "off" then
         SetGuildMode(sub == "on")
         Print("Guild mode for " .. UnitName("player") .. ": " .. (CHAR_DB.guildMode and "ON" or "OFF"))
