@@ -482,7 +482,8 @@ do
     local function RefreshGuild()
         local role = GuildRole()
         local g = ACCOUNT_DB.guild
-        local v = CurrentView(GS.view)
+        local record, snap = GuildRecordForDisplay()
+        local v = CurrentView(record)
         local me = UnitName("player")
         local h = 0
         Vis(viewOnly, role == "viewer")
@@ -500,6 +501,13 @@ do
         end
         if role == "relay" then
             for _, l in ipairs(RelayStatusLines()) do lines[#lines + 1] = l end
+        end
+        if snap and v then
+            -- not read live: the numbers come from the last sync by a character in the bound guild
+            lines[#lines + 1] = string.format("Last synced %s by %s · month and week as of then",
+                date("%Y-%m-%d %H:%M", snap.at), tostring(snap.by))
+            if v.S then lines[#lines + 1] = string.format("Guild record <%s>: began %s · write #%d by %s",
+                tostring(g.bound), FormatYMD(v.B), v.S or 0, tostring(v.W or "?")) end
         end
         statsFrame.info:SetText(table.concat(lines, "\n"))
 

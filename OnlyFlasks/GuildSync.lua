@@ -352,6 +352,21 @@ end
 ---------------------------------------------------------------------
 -- Reading
 ---------------------------------------------------------------------
+-- The last good copy of the guild record, kept per account so characters outside the bound guild
+-- (who can't read its Guild Information) still see its statistics
+local function SaveSnapshot(block)
+    if not block then return end
+    G().snapshot = { block = block, at = time(), by = UnitName("player"), guild = G().bound }
+end
+
+-- The record to show: what was just read from Guild Information, else the last good copy
+function GuildRecordForDisplay()
+    if GS.view and InBoundGuild() then return GS.view, nil end
+    local s = G().snapshot
+    if s and s.block and s.guild == G().bound then return s.block, s end
+    return nil, nil
+end
+
 local function AckBatches(batches)
     for id, from in pairs(batches or {}) do
         G().applied[id] = time()
@@ -367,6 +382,7 @@ local function ConfirmInflight(parsed)
     if parsed and parsed.S == inf.S and parsed.W == me then
         Dbg(L_INFO, "GSYNC", "write #%d confirmed", inf.S)
         g.inflight = nil
+        SaveSnapshot(parsed)
         g.lastWrite = { S = inf.S, delta = inf.delta }   -- kept until a newer write shows up
         AckBatches(inf.batches)
         if DB.reportGuildSync then
@@ -453,6 +469,7 @@ function ReadGuildInfo(source)
         if parsed and (not g.last or parsed.legacy or parsed.S >= (g.last.S or 0)) then
             g.last = parsed
         end
+        if parsed and not g.inflight then SaveSnapshot(parsed) end
     end
     if GS.writeWanted then
         GS.writeWanted = false
@@ -630,7 +647,7 @@ local function SetAside(g)
         g.setAside = g.setAside or {}
         table.insert(g.setAside, { guild = g.bound, pending = g.pending, inflight = g.inflight, t = time() })
     end
-    g.pending, g.inflight, g.last, g.lastWrite = NewDelta(), nil, nil, nil
+    g.pending, g.inflight, g.last, g.lastWrite, g.snapshot = NewDelta(), nil, nil, nil, nil
     GS.view, GS.conflict, GS.askedConflict, GS.infoLoaded = nil, nil, {}, false
 end
 

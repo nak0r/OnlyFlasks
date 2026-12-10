@@ -187,7 +187,7 @@ end
 -- Guild reports (Group / Self on the Guild tab)
 ---------------------------------------------------------------------
 function ReportGuildStatistics(where)
-    local v = CurrentView(GS.view)
+    local v = CurrentView((GuildRecordForDisplay()))
     if not v then Print("No guild flask record to report yet."); return end
     local chan = "self"
     if where == "group" then
