@@ -948,8 +948,20 @@ function GuildStatusRows(v, snap, avg)
         rows[#rows + 1] = { label = "Access", value = me .. " can edit Guild Information", color = "good" }
     elseif role == "viewer" or role == "otherguild" or role == "noguild" or role == "relay" then
         local editor = AccountEditor()
-        rows[#rows + 1] = { label = "Access", value = string.format("%s can't edit <%s> Guild Information", me, tostring(g.bound)), color = "warn",
-            sub = editor and (editor .. " writes for this account") or "No character on this account can, so trades count locally only" }
+        local bound = tostring(g.bound)
+        local cur = CurrentGuild()
+        local value, why
+        if not cur then
+            value = "Can't edit: " .. me .. " isn't in a guild"
+        elseif not InBoundGuild() then
+            value = "Can't edit: " .. me .. " isn't in the bound guild <" .. bound .. ">"
+            why = "It's in <" .. cur .. ">."
+        else
+            value = "Can't edit: " .. me .. " has no Guild Information rights in <" .. bound .. ">"
+        end
+        local who = editor and (editor .. " writes for this account")
+            or ("No character on this account can edit <" .. bound .. ">, so trades count locally only")
+        rows[#rows + 1] = { label = "Access", value = value, color = "warn", sub = why and (why .. " " .. who) or who }
     end
     if role == "relay" and RELAY_ENABLED and RelayStatusLines then
         for _, l in ipairs(RelayStatusLines()) do rows[#rows + 1] = { label = "Relay", value = l } end
