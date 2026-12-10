@@ -1256,9 +1256,16 @@ do
     -- Appearance
     ---------------------------------------------------------------------
     P = panes.appearance
+    AddCheck(P, "Prefix report lines with 'OnlyFlasks: '", -4,
+        function() return DB.reportPrefix end, function(v) DB.reportPrefix = v end, {
+            "Prefix report lines with 'OnlyFlasks: '",
+            "Applies to every report: flask record, lifetime statistics and guild statistics.",
+            "Raid chat: each line starts with 'OnlyFlasks: '.",
+            "Your own chat (Self): lines are tagged OnlyFlasks only while this is on.",
+        })
     local borderLabel = P:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    borderLabel:SetPoint("TOPLEFT", 20, -12); borderLabel:SetText("Border style")
-    local borderStyleButton = ActionButton(P, "Original", 130, -6, function()
+    borderLabel:SetPoint("TOPLEFT", 20, -50); borderLabel:SetText("Border style")
+    local borderStyleButton = ActionButton(P, "Original", 130, -44, function()
         local cur = (DB and DB.borderStyle) or "original"
         local nextStyle = BORDER.STYLES[1]
         for i, s in ipairs(BORDER.STYLES) do
@@ -1269,16 +1276,10 @@ do
         ApplyBorderStyle()
         RefreshOptions()
     end, 220)
-    MakeOpacitySlider(P, "OnlyFlasksOpacitySliderOpt", 80, -66, 300)
-    local lookNote = Note(P, "Border and opacity apply to every OnlyFlasks window. Also /of border and /of opacity <20-100>.", -110)
-    AddCheck(P, "Prefix report lines with 'OnlyFlasks: '", -136,
-        function() return DB.reportPrefix end, function(v) DB.reportPrefix = v end, {
-            "Prefix report lines with 'OnlyFlasks: '",
-            "Applies to every report: flask record, lifetime statistics and guild statistics.",
-            "Raid chat: each line starts with 'OnlyFlasks: '.",
-            "Your own chat (Self): lines are tagged OnlyFlasks only while this is on.",
-        })
-    P.GetContentHeight = function() return 136 + 30 end
+    -- the slider's title sits above it and its 20%/100% labels and value below it
+    MakeOpacitySlider(P, "OnlyFlasksOpacitySliderOpt", 80, -108, 300)
+    local lookNote = Note(P, "Border and opacity apply to every OnlyFlasks window. Also /of border, /of opacity <20-100> and /of prefix.", -156)
+    P.GetContentHeight = function() return 156 + (lookNote:GetStringHeight() or 12) end
 
     ---------------------------------------------------------------------
     -- Debug
