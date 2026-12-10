@@ -473,11 +473,24 @@ local function SaveSnapshot(block)
     G().snapshot = { block = block, at = time(), by = UnitName("player"), guild = G().bound }
 end
 
--- The record to show: what was just read from Guild Information, else the last good copy
+-- The record to show: what was just read from Guild Information, else the newest copy this account has.
+-- Characters outside the bound guild (their trades go to a character on this account that is in it) can't
+-- read Guild Information, so they show the bound guild's record from the account: the last confirmed copy,
+-- or the account's own later write when it is newer (a write can take minutes to show up in Guild
+-- Information, and the writer may have switched characters before it did).
 function GuildRecordForDisplay()
     if GS.view and InBoundGuild() then return GS.view, nil end
-    local s = G().snapshot
-    if s and s.block and s.guild == G().bound then return s.block, s end
+    local g = G()
+    local s = g.snapshot
+    if not (s and s.block and s.guild == g.bound) then s = nil end
+    local last = g.bound and g.last
+    if last and (not s or (last.S or 0) > (s.block.S or 0)) then
+        local inf = g.inflight
+        local waiting = inf ~= nil and inf.S == last.S
+        local at = (waiting and inf.at) or (g.seen and g.seen.S == last.S and g.seen.at) or nil
+        return last, { block = last, at = at, by = last.W, guild = g.bound, waiting = waiting, fromLast = true }
+    end
+    if s then return s.block, s end
     return nil, nil
 end
 
@@ -1008,7 +1021,11 @@ function GuildStatusRows(v, snap, avg)
             local seen = g.seen and g.seen.S == v.S and FriendlyTime(g.seen.at)
             rows[#rows + 1] = { label = "Last write", value = string.format("#%d by %s%s", v.S, tostring(v.W or "?"), seen and (", " .. seen) or "") }
         end
-        if snap then
+        if snap and snap.fromLast then
+            local when = FriendlyTime(snap.at)
+            rows[#rows + 1] = { label = "Shown from", value = "the copy on this account" .. (when and (", " .. when) or ""),
+                sub = snap.waiting and "Written from this account; not yet seen in Guild Information." or nil }
+        elseif snap then
             rows[#rows + 1] = { label = "Shown from", value = string.format("the copy %s synced %s", tostring(snap.by), FriendlyTime(snap.at) or "") }
         end
         if avg then

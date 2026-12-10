@@ -2,6 +2,14 @@
 
 All notable changes to OnlyFlasks are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.13.1-dev-logo] - unreleased
+
+### Added
+- **Guild logo** for <SoulShatter>: the guild's logo shows in the top-right corner of the statistics window, left of the close button. Only on the Guild tab, only for characters with guild mode on, and only while the bound guild is <SoulShatter>. Every other guild sees no change. New file `Media/SoulShatter.tga` (restart the game client after installing; `/reload` doesn't pick up new image files).
+
+### Fixed
+- Characters outside the bound guild showed the guild's statistics only after the officer's latest write had shown up in Guild Information, which can take up to 10 minutes. An officer who wrote and then switched to such an alt straight away saw older numbers there, or dashes after the very first write. These characters now show the newest copy of the bound guild's record on the account, and the **Shown from** row says when it hasn't been seen in Guild Information yet.
+
 ## [0.13.0] - unreleased
 
 ### Added

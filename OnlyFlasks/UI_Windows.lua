@@ -405,6 +405,13 @@ do
     tabLine:SetPoint("TOPLEFT", 16, -58); tabLine:SetPoint("TOPRIGHT", -16, -58)
     tabLine:SetTexture(1, 0.82, 0, 0.5)
 
+    -- Easter egg: the <SoulShatter> logo, left of the close button, on the Guild tab for characters with guild mode on while that guild is bound
+    local guildLogo = statsFrame:CreateTexture(nil, "OVERLAY")
+    guildLogo:SetSize(52, 52)
+    guildLogo:SetPoint("TOPRIGHT", sClose, "TOPLEFT", 2, -2)
+    guildLogo:SetTexture("Interface\\AddOns\\OnlyFlasks\\Media\\SoulShatter")
+    guildLogo:Hide()
+
     local LOCAL_COLS = {
         { key = "lifetime", label = "Lifetime", x = 168, w = 58 },
         { key = "day",      label = "Day",      x = 232, w = 46 },
@@ -653,6 +660,7 @@ do
         tabGuild:SetText(bound and ("Guild <" .. bound .. ">") or "Guild")
         tabGuild:SetWidth(math.min(220, math.max(80, (tabGuild:GetFontString() and tabGuild:GetFontString():GetStringWidth() or 60) + 24)))
         if tab == "local" then tabLocal:LockHighlight(); tabGuild:UnlockHighlight() else tabGuild:LockHighlight(); tabLocal:UnlockHighlight() end
+        Vis(guildLogo, tab == "guild" and not guildOff and bound ~= nil and bound:lower() == "soulshatter")
         -- Guild tab with guild mode off on this character: no table, only the notice
         local bare = tab == "guild" and guildOff
         for _, key in ipairs(FLASK_ORDER) do
