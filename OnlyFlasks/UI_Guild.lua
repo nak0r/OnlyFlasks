@@ -745,7 +745,7 @@ function RefreshGuildOptions()
     local cur = CurrentGuild()
     if not cur or (g.bound and g.bound:lower() == cur:lower()) then
         bindBtn:Hide()
-        bindNote:SetText(cur and "This character's guild is already bound" or "Not in a guild on this character")
+        bindNote:SetText(cur and ("Bound to <" .. g.bound .. ">") or "Not in a guild on this character")
         bindNote:Show()
     else
         bindNote:Hide()
