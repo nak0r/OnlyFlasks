@@ -280,7 +280,15 @@ end
 function InBoundGuild()
     local g = G()
     local cur = CurrentGuild()
-    return cur ~= nil and g.bound ~= nil and cur == g.bound
+    return cur ~= nil and g.bound ~= nil and cur:lower() == g.bound:lower()
+end
+
+-- Trims spaces and the <> around a typed guild name
+function NormalizeGuildName(name)
+    name = (name or ""):match("^%s*(.-)%s*$")
+    name = name:gsub("^<%s*", ""):gsub("%s*>$", "")
+    if name == "" then return nil end
+    return name
 end
 
 function CanWriteGuildInfo()
@@ -290,6 +298,7 @@ end
 -- "off", "noguild", "otherguild", "writer", "relay", "viewer"
 function GuildRole()
     if not CHAR_DB or not CHAR_DB.guildMode then return "off" end
+    if not G().bound then return "unbound" end
     local cur = CurrentGuild()
     if not cur then return "noguild" end
     if not InBoundGuild() then return "otherguild" end
@@ -626,17 +635,37 @@ function SetGuildMode(on)
     if RefreshStats then RefreshStats() end
 end
 
-function BindGuild(name)
-    local g = G()
-    if g.bound == name then return end
-    if not DeltaEmpty(g.pending) or g.inflight then
+-- Keeps the old guild's unwritten flasks aside (not written anywhere) and forgets its record
+local function SetAside(g)
+    if g.bound and (not DeltaEmpty(g.pending) or g.inflight) then
         g.setAside = g.setAside or {}
         table.insert(g.setAside, { guild = g.bound, pending = g.pending, inflight = g.inflight, t = time() })
     end
-    g.bound, g.pending, g.inflight, g.last = name, NewDelta(), nil, nil
+    g.pending, g.inflight, g.last, g.lastWrite = NewDelta(), nil, nil, nil
     GS.view, GS.conflict, GS.askedConflict, GS.infoLoaded = nil, nil, {}, false
-    Print("Guild sync bound to <" .. tostring(name) .. ">.")
+end
+
+function BindGuild(name)
+    local g = G()
+    name = NormalizeGuildName(name)
+    if not name or (g.bound and g.bound:lower() == name:lower()) then return end
+    -- use the game's spelling when this character is in that guild
+    local cur = CurrentGuild()
+    if cur and cur:lower() == name:lower() then name = cur end
+    SetAside(g)
+    g.bound = name
+    Print("Guild sync bound to <" .. name .. ">. Statistics count towards this guild.")
     RefreshGuildData("bind")
+end
+
+function UnbindGuild()
+    local g = G()
+    if not g.bound then return end
+    local old = g.bound
+    SetAside(g)
+    g.bound = nil
+    Print("Guild sync unbound from <" .. old .. ">. Statistics count locally only until a guild is bound.")
+    if RefreshStats then RefreshStats() end
 end
 
 function RefreshGuildData(source)

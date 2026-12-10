@@ -511,6 +511,15 @@ do
             h = ShowNotice("info", "Guild mode is off for " .. me,
                 "Turn it on to count this character's raid flasks toward the guild record in Guild Information. Local statistics keep counting either way.")
             SetButtons({ { label = "Turn on guild mode", w = 140, fn = function() SetGuildMode(true) end }, options })
+        elseif role == "unbound" then
+            local cur = CurrentGuild()
+            h = ShowNotice("info", "No guild bound",
+                "Bind a guild so statistics count towards it. Until then, trades count toward local statistics only.")
+            if cur then
+                SetButtons({ { label = "Bind to <" .. cur .. ">", w = 180, fn = function() AskBindGuild() end }, options })
+            else
+                SetButtons({ options })
+            end
         elseif role == "noguild" then
             h = ShowNotice("info", me .. " is not in a guild", "Guild sync needs a guild. Local statistics keep counting.")
             SetButtons({ options })

@@ -132,19 +132,40 @@ function ShowRelayTrustPopup(from, delta, cb)
     })
 end
 
-function AskBindGuild()
-    local cur = CurrentGuild()
-    if not cur then Print("This character is not in a guild."); return end
-    local g = ACCOUNT_DB.guild
-    if g.bound == cur then Print("Guild sync is already bound to <" .. cur .. ">."); return end
-    if not g.bound then BindGuild(cur); return end
+local function WaitingText(g)
     local waiting = DeltaTotal(g.pending) + (g.inflight and DeltaTotal(g.inflight.delta) or 0)
+    if waiting == 0 then return "" end
+    return waiting .. " unwritten flask(s) for <" .. g.bound .. "> will be set aside. "
+end
+
+-- name: a typed guild name, or nil for this character's guild
+function AskBindGuild(name)
+    local g = ACCOUNT_DB.guild
+    name = NormalizeGuildName(name) or CurrentGuild()
+    if not name then Print("Type a guild name, or log in a character that is in the guild."); return end
+    if g.bound and g.bound:lower() == name:lower() then Print("Guild sync is already bound to <" .. g.bound .. ">."); return end
+    local cur = CurrentGuild()
+    local note = (cur and cur:lower() == name:lower()) and "" or
+        ("This character is not in <" .. name .. ">; check the spelling. ")
     ShowChoice({
-        text = "Bind guild sync to <" .. cur .. "> instead of <" .. g.bound .. ">?",
-        sub = (waiting ~= 0 and (waiting .. " unwritten flask(s) for <" .. g.bound .. "> will be set aside. ") or "") ..
-            "Guild mode stays as set on each character.",
+        text = g.bound and ("Bind guild sync to <" .. name .. "> instead of <" .. g.bound .. ">?")
+            or ("Bind guild sync to <" .. name .. ">?"),
+        sub = note .. (g.bound and WaitingText(g) or "") .. "Statistics count towards this guild for every character on this account. Guild mode stays as set on each character.",
         buttons = {
-            { label = "Change guild", fn = function() BindGuild(cur) end },
+            { label = "Bind", fn = function() BindGuild(name); if RefreshGuildOptions then RefreshGuildOptions() end end },
+            { label = "Cancel" },
+        },
+    })
+end
+
+function AskUnbindGuild()
+    local g = ACCOUNT_DB.guild
+    if not g.bound then Print("Guild sync is not bound to a guild."); return end
+    ShowChoice({
+        text = "Unbind guild sync from <" .. g.bound .. ">?",
+        sub = WaitingText(g) .. "Statistics count locally only until a guild is bound again. The record in Guild Information is not changed.",
+        buttons = {
+            { label = "Unbind", fn = function() UnbindGuild(); if RefreshGuildOptions then RefreshGuildOptions() end end },
             { label = "Cancel" },
         },
     })
@@ -332,7 +353,7 @@ end
 ---------------------------------------------------------------------
 -- Guild sync options
 ---------------------------------------------------------------------
-local opt = MakeWindow("OnlyFlasksGuildOptions", 440, 680, "OnlyFlasks guild sync")
+local opt = MakeWindow("OnlyFlasksGuildOptions", 440, 708, "OnlyFlasks guild sync")
 opt:SetPoint("CENTER", UIParent, "CENTER", 60, 0)
 
 local function OptHeader(text, y)
@@ -375,27 +396,36 @@ local modeCheck = OptCheck("Guild mode for this character", -62,
     function() return CHAR_DB.guildMode end, function(v) SetGuildMode(v) end,
     "Per character. Local statistics keep counting either way.")
 local boundText = OptLabel("Bound guild", -110)
-OptButton("Change...", 344, -106, 80, function() AskBindGuild() end)
+local unbindBtn = OptButton("Unbind", 344, -106, 80, function() AskUnbindGuild() end)
 local boundSub = opt:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-boundSub:SetPoint("TOPLEFT", 20, -124); boundSub:SetText("Shared by every character on this account.")
-local resetText = OptLabel("Weekly reset", -146)
+boundSub:SetPoint("TOPLEFT", 20, -124); boundSub:SetText("Statistics count towards this guild.")
+local guildBox = Box("OnlyFlasksGuildBindName", opt, 300)
+guildBox:SetPoint("TOPLEFT", 22, -142)
+local function BindTyped()
+    local n = guildBox:GetText()
+    guildBox:ClearFocus()
+    if NormalizeGuildName(n) then AskBindGuild(n) else Print("Type a guild name to bind.") end
+end
+guildBox:SetScript("OnEnterPressed", BindTyped)
+OptButton("Bind", 344, -142, 80, BindTyped)
+local resetText = OptLabel("Weekly reset", -174)
 resetText:SetWidth(290)
-OptLabel("Fallback", -174)
-local dayBtn = OptButton("", 134, -170, 100, function()
+OptLabel("Fallback", -202)
+local dayBtn = OptButton("", 134, -198, 100, function()
     local g = ACCOUNT_DB.guild
     g.fallbackDay = (g.fallbackDay % 7) + 1
     RefreshGuildOptions()
 end)
-local hourBtn = OptButton("", 238, -170, 60, function()
+local hourBtn = OptButton("", 238, -198, 60, function()
     local g = ACCOUNT_DB.guild
     g.fallbackHour = (g.fallbackHour + 1) % 24
     RefreshGuildOptions()
 end)
 local fbSub = opt:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 fbSub:SetPoint("LEFT", hourBtn, "RIGHT", 6, 0); fbSub:SetText("server time")
-OptLabel("Sync cooldown", -202)
+OptLabel("Sync cooldown", -230)
 local cdBox = Box("OnlyFlasksGuildCooldown", opt, 50, true)
-cdBox:SetPoint("TOPLEFT", 140, -197)
+cdBox:SetPoint("TOPLEFT", 140, -225)
 cdBox:SetScript("OnEnterPressed", function(self)
     DB.syncCooldown = math.max(0, tonumber(self:GetText()) or 120)
     self:ClearFocus(); RefreshGuildOptions()
@@ -407,10 +437,10 @@ cdBox:SetScript("OnEditFocusLost", function(self)
 end)
 local cdSub = opt:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 cdSub:SetPoint("LEFT", cdBox, "RIGHT", 8, 0); cdSub:SetText("seconds")
-OptCheck("Print a chat line when Guild Information is written", -222,
+OptCheck("Print a chat line when Guild Information is written", -250,
     function() return DB.reportGuildSync end, function(v) DB.reportGuildSync = v end)
-local backupText = OptLabel("Backups", -254)
-OptButton("View", 344, -250, 80, function()
+local backupText = OptLabel("Backups", -282)
+OptButton("View", 344, -278, 80, function()
     local b = ACCOUNT_DB.guild.backups
     if #b == 0 then Print("No Guild Information backups yet."); return end
     Print("Guild Information backups (newest first; /of sync backup <n> prints one):")
@@ -419,8 +449,8 @@ OptButton("View", 344, -250, 80, function()
     end
 end)
 
-OptHeader("Relay", -286)
-OptCheck("Relay for this character", -310,
+OptHeader("Relay", -314)
+OptCheck("Relay for this character", -338,
     function() return CHAR_DB.relay end, function(v) CHAR_DB.relay = v end,
     "Officers write counts sent by trusted alts. Alts send their counts to an online officer.")
 -- A list of character names with a per-row button, and an add box under it
@@ -435,7 +465,7 @@ local function NameList(title, y, rowCount, emptyText, rowButton, onRow, addLabe
     l.rows = {}
     for i = 1, rowCount do
         local r = CreateFrame("Frame", nil, bg)
-        r:SetSize(400, 22); r:SetPoint("TOPLEFT", 4, -2 - (i - 1) * 23)
+        r:SetSize(400, 22); r:SetPoint("TOPLEFT", 4, -30 - (i - 1) * 23)
         r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         r.name:SetPoint("LEFT", 6, 0)
         r.button = CreateFrame("Button", nil, r, "UIPanelButtonTemplate")
@@ -443,7 +473,7 @@ local function NameList(title, y, rowCount, emptyText, rowButton, onRow, addLabe
         l.rows[i] = r
     end
     l.empty = bg:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-    l.empty:SetPoint("TOPLEFT", 8, -8); l.empty:SetText(emptyText)
+    l.empty:SetPoint("TOPLEFT", 8, -36); l.empty:SetText(emptyText)
     l.more = bg:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     l.more:SetPoint("BOTTOMRIGHT", -6, 4)
     local boxY = y - 16 - (rowCount * 23 + 5) - 8
@@ -472,16 +502,21 @@ local function NameList(title, y, rowCount, emptyText, rowButton, onRow, addLabe
     return l
 end
 
-local trustList = NameList("Trusted characters |cff9a9a9a(shared by this account)|r", -358, 5,
+local trustList = NameList("Trusted characters |cff9a9a9a(shared by this account)|r", -386, 5,
     "No trusted characters yet.", "Remove", RelayUntrust, "Add", RelayTrust, "OnlyFlasksGuildTrustAdd")
-local blockList = NameList("Blocked characters |cff9a9a9a(never asked about, shared by this account)|r", -536, 3,
+local blockList = NameList("Blocked characters |cff9a9a9a(never asked about, shared by this account)|r", -564, 3,
     "No blocked characters.", "Unblock", RelayUnblock, "Block", RelayBlock, "OnlyFlasksGuildBlockAdd")
 
 function RefreshGuildOptions()
     if not CHAR_DB or not opt:IsShown() then return end
     local g = ACCOUNT_DB.guild
     for _, cb in ipairs(optChecks) do cb:SetChecked(cb.get() and true or false) end
-    boundText:SetText(g.bound and ("<" .. g.bound .. ">") or "|cff9a9a9anot bound yet (turn on guild mode)|r")
+    boundText:SetText(g.bound and ("<" .. g.bound .. ">") or "|cff9a9a9anot bound|r")
+    if g.bound then unbindBtn:Enable() else unbindBtn:Disable() end
+    if not guildBox.filled then
+        guildBox:SetText(CurrentGuild() or "")   -- this character's guild, ready to bind; type another name to change it
+        guildBox.filled = true
+    end
     resetText:SetText(DescribeReset())
     dayBtn:SetText(WEEKDAYS[g.fallbackDay] or "?")
     hourBtn:SetText(string.format("%02d:00", g.fallbackHour or 0))
@@ -491,7 +526,7 @@ function RefreshGuildOptions()
     blockList.Fill(RelayBlockedNames(), "/of relay blocked")
     if RefreshStats then RefreshStats() end
 end
-opt:SetScript("OnShow", function() RefreshGuildOptions() end)
+opt:SetScript("OnShow", function() guildBox.filled = nil; RefreshGuildOptions() end)
 
 function ShowGuildOptions(force)
     if opt:IsShown() and not force then opt:Hide() else opt:Show() end
@@ -519,7 +554,9 @@ function GuildSlash(rest)
             if p then Print("Guild Information: " .. BuildBlock(p)) else Print("No OnlyFlasks record found in Guild Information.") end
         end))
     elseif sub == "bind" then
-        AskBindGuild()
+        AskBindGuild(arg ~= "" and arg or nil)
+    elseif sub == "unbind" then
+        AskUnbindGuild()
     elseif sub == "import" or sub == "start" then
         ShowImport()
     elseif sub == "options" then
@@ -550,7 +587,7 @@ function GuildSlash(rest)
         Print(string.format("Backup #%d from %s by %s:", n, e.stamp, tostring(e.by)))
         for line in ((e.text or "") .. "\n"):gmatch("(.-)\n") do Print("  " .. line) end
     else
-        Print("/of sync [status|on|off|now|read|bind|import|options|cooldown <s>|reset <day> [hour]|backup [n]]")
+        Print("/of sync [status|on|off|now|read|bind [guild name]|unbind|import|options|cooldown <s>|reset <day> [hour]|backup [n]]")
     end
     if RefreshGuildOptions then RefreshGuildOptions() end
     if RefreshStats then RefreshStats() end
