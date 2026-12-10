@@ -436,6 +436,7 @@ do
     end
 
     local function SetTab(which)
+        if which == "local" and ACCOUNT_DB and ACCOUNT_DB.guild.bound then which = "guild" end
         tab = which
         RefreshStats()
     end
@@ -564,6 +565,13 @@ do
     RefreshStats = function()
         if not DB or not ACCOUNT_DB or not ACCOUNT_DB.stats or not CHAR_DB then return end
         local bound = ACCOUNT_DB.guild.bound
+        -- while a guild is bound only the guild statistics are shown; local statistics still count
+        if bound then
+            tab = "guild"
+            tabLocal:Disable()
+        else
+            tabLocal:Enable()
+        end
         tabGuild:SetText(bound and ("Guild <" .. bound .. ">") or "Guild")
         tabGuild:SetWidth(math.min(220, math.max(80, (tabGuild:GetFontString() and tabGuild:GetFontString():GetStringWidth() or 60) + 24)))
         if tab == "local" then tabLocal:LockHighlight(); tabGuild:UnlockHighlight() else tabGuild:LockHighlight(); tabLocal:UnlockHighlight() end

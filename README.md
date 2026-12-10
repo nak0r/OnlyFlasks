@@ -91,6 +91,7 @@ Local statistics are account-wide and always count. Guild sync adds a shared rec
 
 - **Turn it on per character** in the stats window's **Guild** tab or with `/of sync on`. Turning it on the first time asks to bind the account to that character's guild; every character on the account syncs with that one guild. You can only bind to a guild the current character is a member of, and binding, rebinding and unbinding always ask first. A character in another guild counts toward local statistics only.
 - **The record** is one line at the end of Guild Information: `[OF:B=<began>;S=<write #>;W=<writer>;T=<total>;M=<month>:<counts>;K=<week>:<counts>]`, about 100 characters. Only that line is ever replaced; the rest of the text is left exactly as it was, and the previous text is backed up (last 10, `/of sync backup`).
+- **Statistics window:** while a guild is bound it shows only the guild record; the **Local** tab is disabled. Local statistics keep counting and show again after **Unbind**.
 - **Roles** are chosen automatically:
   - **Writer:** can edit Guild Information. Raid trades are added to an unwritten count and written after the cooldown (default 120 s). A write is cleared only once it shows up in Guild Information.
   - **Relay sender:** can't edit, relay on. Raid trades are sent to an online officer whose relay is on. Unknown senders get a **Trust & apply / Apply once / Reject / Never ask about this character** popup on the officer's side; blocked characters are ignored silently.
