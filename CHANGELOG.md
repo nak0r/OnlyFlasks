@@ -29,6 +29,7 @@ All notable changes to OnlyFlasks are listed here, newest first. The format foll
 - **Ask to reset flask record when joining a raid** is now off by default. Installs upgrading from 0.12 have it turned off once; turn it back on in Options › Trading.
 - **Auto-place is on by default.** Installs upgrading from 0.12 have it turned on once; turn it off in Options › Trading or with `/of autoplace`.
 - **Over-limit warnings only show in a raid group**: the trade panel's **Over limit** line and the chat warnings (auto-place trinket offer, "is now over the limit") are skipped outside a raid. Clicking a flask button for someone at the limit still explains why nothing was placed.
+- **Unbind and rebind confirmations** now show an orange warning that the change applies to every character on the account.
 - **Guild mode off hides the guild record**: on a character with guild mode off, the Guild tab shows only the "Guild mode is off" notice with **Turn on guild mode** (no numbers, averages or status rows), the Guild Sync options tab shows only the guild mode checkbox, `/of sync status` says guild mode is off, and the Guild report is not sent. The **Local** tab is available on that character even while a guild is bound.
 - A record written by the 0.11 test build is read and upgraded on the next write (its total and began date carry over; month and week start fresh).
 

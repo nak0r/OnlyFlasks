@@ -14,6 +14,14 @@ choice:SetPoint("TOP", UIParent, "TOP", 0, -160)
 choice:SetFrameStrata("FULLSCREEN_DIALOG")
 choice.text = choice:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 choice.text:SetPoint("TOP", 0, -40); choice.text:SetWidth(384); choice.text:SetJustifyH("CENTER")
+-- optional warning line (orange box) between the question and the details
+choice.warnBox = CreateFrame("Frame", nil, choice)
+choice.warnBox:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+choice.warnBox:SetBackdropColor(0.12, 0.09, 0.04, 1); choice.warnBox:SetBackdropBorderColor(0.42, 0.29, 0.07, 1)
+choice.warnBox:SetPoint("TOP", choice.text, "BOTTOM", 0, -10)
+choice.warn = choice.warnBox:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+choice.warn:SetPoint("TOP", 0, -7); choice.warn:SetJustifyH("CENTER")
+choice.warnBox:Hide()
 choice.sub = choice:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 choice.sub:SetPoint("TOP", choice.text, "BOTTOM", 0, -8); choice.sub:SetWidth(384); choice.sub:SetJustifyH("CENTER")
 choice.buttons = {}
@@ -46,6 +54,20 @@ ShowNextChoice = function()
     local width = math.max(420, total + 40)
     choice:SetWidth(width)
     choice.text:SetWidth(width - 36); choice.sub:SetWidth(width - 36)
+    local warnH = 0
+    choice.sub:ClearAllPoints()
+    if spec.warn and spec.warn ~= "" then
+        choice.warnBox:SetWidth(width - 36); choice.warn:SetWidth(width - 56)
+        choice.warn:SetText("|cffff9900" .. spec.warn .. "|r")
+        warnH = (choice.warn:GetStringHeight() or 14) + 14
+        choice.warnBox:SetHeight(warnH)
+        choice.warnBox:Show()
+        choice.sub:SetPoint("TOP", choice.warnBox, "BOTTOM", 0, -8)
+        warnH = warnH + 10
+    else
+        choice.warnBox:Hide()
+        choice.sub:SetPoint("TOP", choice.text, "BOTTOM", 0, -8)
+    end
     local x = -total / 2
     for i, b in ipairs(choice.buttons) do
         local bs = spec.buttons[i]
@@ -62,12 +84,12 @@ ShowNextChoice = function()
             b:Hide()
         end
     end
-    local h = 40 + (choice.text:GetStringHeight() or 14) + 8 + ((spec.sub and spec.sub ~= "") and (choice.sub:GetStringHeight() or 12) or 0) + 54
+    local h = 40 + (choice.text:GetStringHeight() or 14) + warnH + 8 + ((spec.sub and spec.sub ~= "") and (choice.sub:GetStringHeight() or 12) or 0) + 54
     choice:SetHeight(math.max(120, h))
     choice:Show()
 end
 
--- spec = { text, sub, buttons = { { label, fn }, ... } }
+-- spec = { text, warn (optional), sub, buttons = { { label, fn }, ... } }
 function ShowChoice(spec)
     choiceQueue[#choiceQueue + 1] = spec
     ShowNextChoice()
@@ -147,6 +169,7 @@ function AskBindGuild()
     ShowChoice({
         text = g.bound and ("Bind guild sync to <" .. name .. "> instead of <" .. g.bound .. ">?")
             or ("Bind guild sync to <" .. name .. ">?"),
+        warn = g.bound and ("This changes the guild for every character on this account, not just " .. UnitName("player") .. ".") or nil,
         sub = (g.bound and WaitingText(g) or "") .. "Statistics count towards this guild for every character on this account. Guild mode stays as set on each character.",
         buttons = {
             { label = "Bind", fn = function() BindGuild(); if RefreshGuildOptions then RefreshGuildOptions() end end },
@@ -160,6 +183,7 @@ function AskUnbindGuild()
     if not g.bound then Print("Guild sync is not bound to a guild."); return end
     ShowChoice({
         text = "Unbind guild sync from <" .. g.bound .. ">?",
+        warn = "This unbinds every character on this account, not just " .. UnitName("player") .. ".",
         sub = WaitingText(g) .. "Statistics count locally only until a guild is bound again. The record in Guild Information is not changed.",
         buttons = {
             { label = "Unbind", fn = function() UnbindGuild(); if RefreshGuildOptions then RefreshGuildOptions() end end },
