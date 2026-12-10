@@ -225,7 +225,7 @@ local function SlashHandler(msg)
         if BORDER.LABEL[arg] then
             DB.borderStyle = arg
         else
-            local cur = DB.borderStyle or "original"
+            local cur = DB.borderStyle or "modern"
             local nextStyle = BORDER.STYLES[1]
             for i, s in ipairs(BORDER.STYLES) do
                 if s == cur then nextStyle = BORDER.STYLES[(i % #BORDER.STYLES) + 1]; break end

@@ -4,6 +4,9 @@ All notable changes to OnlyFlasks are listed here, newest first. The format foll
 
 ## [0.13.1-dev-logo] - unreleased
 
+### Changed
+- **Modern (Thin Blizzard) is the default border style.** Installs upgrading from 0.13.0 or earlier that still had **Original** are switched once; switch back in Options › Appearance or with `/of border original`.
+
 ### Added
 - **Guild logo** for <SoulShatter>: the guild's logo shows in the bottom-right corner of the statistics window, at 96 units (64 when a long Bind to <guild> button row needs the room). Buttons on the right move left of it and the window grows to fit it. Only on the Guild tab, only for characters with guild mode on, and only while the bound guild is <SoulShatter>. Every other guild sees no change. The logo comes in 128 and 256 px versions (`Media/SoulShatter128.tga`, `Media/SoulShatter256.tga`) and the one nearest its size on screen is used, so it stays sharp (restart the game client after installing; `/reload` doesn't pick up new image files).
 

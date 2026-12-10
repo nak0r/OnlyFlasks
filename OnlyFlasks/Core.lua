@@ -287,8 +287,8 @@ do
     end
 
     ApplyBorderStyle = function()
-        local style = (DB and DB.borderStyle) or "original"
-        if not BORDER.LABEL[style] then style = "original" end
+        local style = (DB and DB.borderStyle) or "modern"
+        if not BORDER.LABEL[style] then style = "modern" end
 
         for _, fr in ipairs(BORDER.frames) do
             if style == "original" then
@@ -354,8 +354,8 @@ local BUTTON_SKIN = {
 local skinnedButtons = {}
 
 local function CurrentBorderStyle()
-    local style = (DB and DB.borderStyle) or "original"
-    if not BORDER.LABEL[style] then style = "original" end
+    local style = (DB and DB.borderStyle) or "modern"
+    if not BORDER.LABEL[style] then style = "modern" end
     return style
 end
 

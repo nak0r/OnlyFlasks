@@ -82,7 +82,11 @@ function InitSavedVariables()
     if DB.reportPrefix == nil then DB.reportPrefix = false end
     if not tonumber(DB.raidIcon) then DB.raidIcon = 8 end
     DB.thankRaider = DB.thankRaider or ""
-    if not BORDER.LABEL[DB.borderStyle] then DB.borderStyle = "original" end
+    -- Modern (thin) borders are the default since 0.13.1; switched once for installs that had the old default
+    if not BORDER.LABEL[DB.borderStyle] or (DB.borderStyle == "original" and not DB.borderDefaultModern) then
+        DB.borderStyle = "modern"
+    end
+    DB.borderDefaultModern = true
     if ACCOUNT_DB.stats.since == nil then ACCOUNT_DB.stats.since = time() end
     if ACCOUNT_DB.stats.periods == nil then ACCOUNT_DB.stats.periods = { day = {}, week = {}, month = {}, year = {} } end
     DB.dbg = DB.dbg or {}

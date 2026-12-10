@@ -1299,8 +1299,8 @@ do
         })
     local borderLabel = P:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     borderLabel:SetPoint("TOPLEFT", 20, -50); borderLabel:SetText("Border style")
-    local borderStyleButton = ActionButton(P, "Original", 130, -44, function()
-        local cur = (DB and DB.borderStyle) or "original"
+    local borderStyleButton = ActionButton(P, BORDER.LABEL.modern, 130, -44, function()
+        local cur = (DB and DB.borderStyle) or "modern"
         local nextStyle = BORDER.STYLES[1]
         for i, s in ipairs(BORDER.STYLES) do
             if s == cur then nextStyle = BORDER.STYLES[(i % #BORDER.STYLES) + 1]; break end
@@ -1390,7 +1390,7 @@ do
             askTxt:SetText("Ask to reset flask record when joining a raid")
             askTxt:SetTextColor(askTxtColor[1] or 1, askTxtColor[2] or 0.82, askTxtColor[3] or 0)
         end
-        borderStyleButton:SetText(BORDER.LABEL[DB.borderStyle] or BORDER.LABEL.original)
+        borderStyleButton:SetText(BORDER.LABEL[DB.borderStyle] or BORDER.LABEL.modern)
         lvlOpt:SetText("Debug level: " .. LEVEL_WORD[DB.dbg.level])
         overrideCount:SetText("Group overrides: |cffffd200" .. Len(DB.roles) .. "|r")
         trinketCount:SetText("Trinket mappings: |cffffd200" .. Len(DB.trinkets) .. "|r")
