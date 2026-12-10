@@ -89,7 +89,7 @@ With `autogroup` enabled (default), trading a trinket that maps to Stoneblood or
 
 Local statistics are account-wide and always count. Guild sync adds a shared record in Guild Information on top of them.
 
-- **Turn it on per character** in the stats window's **Guild** tab or with `/of sync on`. Turning it on the first time asks to bind the account to that character's guild; every character on the account syncs with that one guild. You can only bind to a guild the current character is a member of, and binding, rebinding and unbinding always ask first. A character in another guild counts toward local statistics only.
+- **Turn it on per character** in the stats window's **Guild** tab or with `/of sync on`. Turning it on the first time asks to bind the account to that character's guild; every character on the account syncs with that one guild. You can only bind to a guild the current character is a member of, and binding, rebinding and unbinding always ask first. A character outside the bound guild (with guild mode on) queues its raid trades for the bound guild; they're written the next time a character on this account that can edit its Guild Information syncs, and the Guild tab says so.
 - **The record** is one line at the end of Guild Information: `[OF:B=<began>;S=<write #>;W=<writer>;T=<total>;M=<month>:<counts>;K=<week>:<counts>]`, about 100 characters. Only that line is ever replaced; the rest of the text is left exactly as it was, and the previous text is backed up (last 10, `/of sync backup`).
 - **Statistics window:** while a guild is bound it shows only the guild record; the **Local** tab is disabled. Local statistics keep counting and show again after **Unbind**.
 - **Roles** are chosen automatically:

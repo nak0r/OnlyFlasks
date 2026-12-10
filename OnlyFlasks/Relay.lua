@@ -91,7 +91,7 @@ local function PackPending()
     if DeltaEmpty(g.pending) then return end
     local id = NewBatchID()
     g.outbox[id] = { delta = g.pending, created = time(), sentAt = 0 }
-    g.pending = NewDelta()
+    g.pending, g.pendingBy = NewDelta(), nil
     Dbg(L_INFO, "RELAY", "packed batch %s (%d flask(s))", id, DeltaTotal(g.outbox[id].delta))
 end
 

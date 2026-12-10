@@ -267,6 +267,15 @@ function GuildInfoSpace()
     return #text - blockLen, blockLen, MAX_INFO
 end
 
+-- Would the longest possible record fit? Returns fits, characters needed in all, maximum, characters to free up
+function GuildSpaceCheck()
+    local text = (GetGuildInfoText and GetGuildInfoText()) or ""
+    local parsed, prefix, suffix = ParseBlock(text)
+    local _, _, refOk, refLen = PlaceBlock(text, prefix, suffix, parsed ~= nil,
+        { B = "20261231", S = 1, W = "x", T = Zero(), M = Zero(), K = Zero() })
+    return refOk, refLen, MAX_INFO, math.max(0, refLen - MAX_INFO)
+end
+
 ---------------------------------------------------------------------
 -- Who am I in the bound guild?
 ---------------------------------------------------------------------
@@ -305,9 +314,23 @@ function GuildRecordKnown()
 end
 
 -- Should a trade by this character count toward the guild?
+-- Characters outside the bound guild (guild mode on) queue their trades for it: a character on this
+-- account that can write (or relay) for the bound guild adds them the next time it syncs.
 function GuildCountsTrades()
     local role = GuildRole()
-    return (role == "writer" or role == "relay") and GuildRecordKnown()
+    if not (role == "writer" or role == "relay" or role == "otherguild" or role == "noguild") then return false end
+    return G().last ~= nil or (GS.view ~= nil and InBoundGuild())
+end
+
+-- How many of the queued flasks came from characters outside the bound guild, by name
+function QueuedFromOutside()
+    local by = G().pendingBy or {}
+    local list, n = {}, 0
+    for name, c in pairs(by) do
+        if c ~= 0 then list[#list + 1] = name .. " (" .. c .. ")"; n = n + c end
+    end
+    table.sort(list)
+    return n, list
 end
 
 ---------------------------------------------------------------------
@@ -323,6 +346,16 @@ function GuildOnFlasksGiven(key, n, t)
     p.m[mk] = AddCounts(p.m[mk] or Zero(), c)
     p.k[kk] = AddCounts(p.k[kk] or Zero(), c)
     Dbg(L_INFO, "GSYNC", "counted %d x %s toward the guild (unwritten: %d)", n, key, DeltaTotal(p))
+    if not InBoundGuild() then
+        local g, me = G(), UnitName("player")
+        g.pendingBy = g.pendingBy or {}
+        g.pendingBy[me] = (g.pendingBy[me] or 0) + n
+        if not GS.toldQueued then
+            GS.toldQueued = true
+            Print(string.format("|cffff9900Queued:|r flasks given by %s are queued for <%s>. They are added to the guild record the next time a character on this account that can edit <%s> Guild Information syncs.",
+                me, tostring(g.bound), tostring(g.bound)))
+        end
+    end
     QueueGuildWrite("trade")
     return true
 end
@@ -335,6 +368,10 @@ function GuildOnFlasksReturned(entry, key, n)
     local mk, kk = MonthKey(entry.t), WeekKey(entry.t)
     p.m[mk] = AddCounts(p.m[mk] or Zero(), c)
     p.k[kk] = AddCounts(p.k[kk] or Zero(), c)
+    local g = G()
+    if g.pendingBy and entry.by and g.pendingBy[entry.by] then
+        g.pendingBy[entry.by] = math.max(0, g.pendingBy[entry.by] - n)
+    end
     Dbg(L_INFO, "GSYNC", "took %d x %s back out of the guild count (returned)", n, key)
     QueueGuildWrite("return")
 end
@@ -584,7 +621,7 @@ function WriteGuildInfo(trigger, opts)
     SetGuildInfoText(newText)
     GS.lastWriteAt = GetTime()
     GS.lastTrigger = (trigger or "sync") .. " @ " .. date("%H:%M:%S")
-    g.pending = NewDelta()
+    g.pending, g.pendingBy = NewDelta(), nil
     g.inflight = { S = block.S, delta = delta, own = own, at = time(), batches = batches, prevLast = g.last }
     g.last = block
     GS.view = block
@@ -647,7 +684,7 @@ local function SetAside(g)
         g.setAside = g.setAside or {}
         table.insert(g.setAside, { guild = g.bound, pending = g.pending, inflight = g.inflight, t = time() })
     end
-    g.pending, g.inflight, g.last, g.lastWrite, g.snapshot = NewDelta(), nil, nil, nil, nil
+    g.pending, g.inflight, g.last, g.lastWrite, g.snapshot, g.pendingBy = NewDelta(), nil, nil, nil, nil, nil
     GS.view, GS.conflict, GS.askedConflict, GS.infoLoaded = nil, nil, {}, false
 end
 
@@ -656,10 +693,12 @@ function BindGuild()
     local g = G()
     local name = CurrentGuild()
     if not name or (g.bound and g.bound:lower() == name:lower()) then return end
+    local first = (g.bound == nil)
     SetAside(g)
     g.bound = name
     Print("Guild sync bound to <" .. name .. ">. Statistics count towards this guild.")
     RefreshGuildData("bind")
+    if first and ShowStats then ShowStats(true, "guild") end
 end
 
 function UnbindGuild()
@@ -756,10 +795,14 @@ function GuildStatusLines()
     if role == "writer" then
         local unwritten = DeltaTotal(g.pending) + (g.inflight and DeltaTotal(g.inflight.delta) or 0)
         local rem = CooldownRemaining()
-        local s = "Unwritten: " .. (unwritten ~= 0 and ("|cffff9900" .. unwritten .. " flask(s)|r") or "none")
+        local s = "Queued: " .. (unwritten ~= 0 and ("|cffff9900" .. unwritten .. " flask(s) waiting to be written|r") or "none")
         if g.inflight then s = s .. " · write #" .. g.inflight.S .. " waiting to show up" end
         if unwritten ~= 0 and rem > 0 then s = s .. string.format(" · next write in %ds", math.ceil(rem)) end
         lines[#lines + 1] = s
+        local outside, names = QueuedFromOutside()
+        if outside > 0 then
+            lines[#lines + 1] = "|cffff9900Includes " .. outside .. " queued by characters outside the guild: " .. table.concat(names, ", ") .. "|r"
+        end
         lines[#lines + 1] = "Permission: |cff20ff20can edit Guild Information|r"
         local trusted = Len(g.trusted)
         lines[#lines + 1] = "Relay: " .. (CHAR_DB.relay and "|cff20ff20on|r" or "off") .. string.format(" · %d trusted character(s)", trusted)

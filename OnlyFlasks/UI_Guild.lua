@@ -228,7 +228,7 @@ beganLabel:SetPoint("TOPLEFT", 16, -96); beganLabel:SetText("Record began")
 imp.began = Box("OnlyFlasksImportBegan", imp, 90)
 imp.began:SetPoint("LEFT", beganLabel, "RIGHT", 14, 0)
 local beganHint = imp:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-beganHint:SetPoint("LEFT", imp.began, "RIGHT", 8, 0); beganHint:SetText("YYYY-MM-DD, from your local \"counting since\" date")
+beganHint:SetPoint("LEFT", imp.began, "RIGHT", 8, 0); beganHint:SetText("YYYY-MM-DD (from local statistics)")
 
 local IMP_COLS = { { key = "T", x = 258 }, { key = "M", x = 336 }, { key = "K", x = 414 } }
 imp.hdr = {}
@@ -265,7 +265,7 @@ imp.hint:SetPoint("TOPLEFT", 16, srcY - 22); imp.hint:SetWidth(488); imp.hint:Se
 imp.warn = imp:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 imp.warn:SetPoint("TOPLEFT", imp.hint, "BOTTOMLEFT", 0, -8); imp.warn:SetWidth(488); imp.warn:SetJustifyH("LEFT"); imp.warn:SetSpacing(2)
 imp.space = imp:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-imp.space:SetPoint("TOPLEFT", imp.warn, "BOTTOMLEFT", 0, -8); imp.space:SetWidth(488); imp.space:SetJustifyH("LEFT")
+imp.space:SetPoint("TOPLEFT", imp.warn, "BOTTOMLEFT", 0, -10); imp.space:SetWidth(488); imp.space:SetJustifyH("LEFT"); imp.space:SetSpacing(2)
 
 local impCancel = CreateFrame("Button", nil, imp, "UIPanelButtonTemplate")
 impCancel:SetSize(80, 22); impCancel:SetPoint("BOTTOMRIGHT", -150, 14); impCancel:SetText("Cancel")
@@ -300,10 +300,19 @@ local function FillImport()
     end
     imp.warn:SetText("Local statistics include trades by every character on this account, including alts in other guilds. " ..
         "The week starts " .. ServerDate("%a %Y-%m-%d %H:%M", s.weekStart) .. " server time.")
-    local other, block, max = GuildInfoSpace()
-    local need = other + 1 + 110
-    imp.space:SetText(string.format("Space check: %s, existing guild text %d of %d characters",
-        need <= max and "|cff20ff20fits|r" or "|cffff4040does not fit|r", other, max))
+    local other = GuildInfoSpace()
+    local fits, need, max, free = GuildSpaceCheck()
+    if fits then
+        imp.space:SetFontObject(GameFontDisableSmall)
+        imp.space:SetText(string.format("Space check: |cff20ff20fits|r, the guild text and the record need up to %d of %d characters.", need, max))
+        impWrite:Enable()
+    else
+        imp.space:SetFontObject(GameFontNormal)
+        imp.space:SetText(string.format("|cffff4040Does not fit: Guild Information is too full.|r\n" ..
+            "|cffffffffThe guild text uses %d of %d characters. Remove at least %d characters from Guild Information, then reopen this window.|r",
+            other, max, free))
+        impWrite:Disable()
+    end
 end
 
 local function ReadNum(box) return tonumber(box:GetText()) or 0 end
