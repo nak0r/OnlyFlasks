@@ -30,6 +30,7 @@ setfenv(1, ns.env)
 ns.Declare(
     "ACCOUNT_DB",
     "ADDON",
+    "CHAR_DB",
     "After",
     "Announce",
     "ApplyBorderStyle",

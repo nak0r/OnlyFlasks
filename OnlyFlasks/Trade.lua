@@ -286,6 +286,7 @@ local function UndoGiven(name, key, n)
                 ACCOUNT_DB.stats[key] = math.max(0, (ACCOUNT_DB.stats[key] or 0) - take)
                 ReversePeriodStats(ACCOUNT_DB.stats, key, take, e.t)
             end
+            if e.gc then GuildOnFlasksReturned(e, key, take) end   -- it counted toward the guild record
             if e.count <= 0 then table.remove(DB.log, i) end
         end
     end
@@ -328,14 +329,17 @@ function RecordTrade()
             if n then
                 -- statistics are only counted in a raid
                 local countStats = RaidModeOn()
-                table.insert(DB.log, {
+                local entry = {
                     t = time(), name = name, class = trade.class, flask = key, count = n,
                     hint = trade.hintLink, noStats = (not countStats) or nil,
-                })
+                    by = UnitName("player"), guild = CurrentGuild(),   -- who gave it, and from which guild
+                }
+                table.insert(DB.log, entry)
                 parts[#parts + 1] = n .. "x " .. FLASKS[key].name
                 if countStats then
                     ACCOUNT_DB.stats[key] = (ACCOUNT_DB.stats[key] or 0) + n
                     UpdatePeriodStats(ACCOUNT_DB.stats, key, n)
+                    if GuildOnFlasksGiven(key, n, entry.t) then entry.gc = true end   -- also counted toward the guild record
                 else
                     Dbg(L_INFO, "REC", "statistics not counted (trade scope is Ungrouped)")
                 end

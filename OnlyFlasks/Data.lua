@@ -86,4 +86,5 @@ function InitSavedVariables()
     DB.dbg.level = DB.dbg.level or L_INFO
     DB.dbg.max = DB.dbg.max or 500
     DB.dbg.buf = DB.dbg.buf or {}
+    InitGuildSavedVariables()
 end

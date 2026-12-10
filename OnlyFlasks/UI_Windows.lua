@@ -242,10 +242,11 @@ do
 end
 
 ---------------------------------------------------------------------
--- Statistics window: lifetime totals. The record's Reset button does not touch these.
+-- Statistics window: Local tab (lifetime totals, the record's Reset button does not touch these)
+-- and Guild tab (the shared record in Guild Information)
 ---------------------------------------------------------------------
 local statsFrame = CreateFrame("Frame", "OnlyFlasksStats", UIParent)
-statsFrame:SetSize(460, 276)
+statsFrame:SetSize(480, 300)
 statsFrame:SetPoint("CENTER", UIParent, "CENTER", -320, 60)
 statsFrame:SetFrameStrata("DIALOG")
 statsFrame:SetMovable(true); statsFrame:EnableMouse(true)
@@ -263,67 +264,130 @@ RegisterBG(statsFrame)
 RegisterBorder(statsFrame)
 statsFrame:Hide()
 
--- shared, set further down: ShowStats
 do
     local sTitle = statsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     sTitle:SetPoint("TOPLEFT", 16, -14); sTitle:SetText("OnlyFlasks statistics")
     local sClose = CreateFrame("Button", nil, statsFrame, "UIPanelCloseButton")
     sClose:SetPoint("TOPRIGHT", -2, -2)
 
-    local STAT_COLS = {
-        { key = "lifetime", label = "Lifetime", x = 148, w = 58 },
-        { key = "day",      label = "Day",      x = 212, w = 46 },
-        { key = "week",     label = "Week",     x = 264, w = 48 },
-        { key = "month",    label = "Month",    x = 318, w = 54 },
-        { key = "year",     label = "Year",     x = 378, w = 58 },
+    local tab = "local"
+    local function Vis(o, on) if on then o:Show() else o:Hide() end end
+    UF_StatsGuildVisible = function() return statsFrame:IsShown() and tab == "guild" end
+
+    -- tabs
+    local tabLocal = CreateFrame("Button", nil, statsFrame, "UIPanelButtonTemplate")
+    tabLocal:SetSize(70, 20); tabLocal:SetPoint("TOPLEFT", 16, -36); tabLocal:SetText("Local")
+    local tabGuild = CreateFrame("Button", nil, statsFrame, "UIPanelButtonTemplate")
+    tabGuild:SetSize(150, 20); tabGuild:SetPoint("LEFT", tabLocal, "RIGHT", 4, 0); tabGuild:SetText("Guild")
+    local viewOnly = statsFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    viewOnly:SetPoint("LEFT", tabGuild, "RIGHT", 10, 0)
+    viewOnly:SetText("|cff8fb8ffVIEW ONLY|r")
+    local tabLine = statsFrame:CreateTexture(nil, "ARTWORK")
+    tabLine:SetHeight(1)
+    tabLine:SetPoint("TOPLEFT", 16, -58); tabLine:SetPoint("TOPRIGHT", -16, -58)
+    tabLine:SetTexture(1, 0.82, 0, 0.5)
+
+    local LOCAL_COLS = {
+        { key = "lifetime", label = "Lifetime", x = 168, w = 58 },
+        { key = "day",      label = "Day",      x = 232, w = 46 },
+        { key = "week",     label = "Week",     x = 284, w = 48 },
+        { key = "month",    label = "Month",    x = 338, w = 54 },
+        { key = "year",     label = "Year",     x = 398, w = 58 },
     }
+    local GUILD_COLS = {
+        { key = "gT", label = "Total", x = 258, w = 62 },
+        { key = "gM", label = "Month", x = 326, w = 62 },
+        { key = "gK", label = "Week",  x = 394, w = 62 },
+    }
+    local HDR_Y = -66
 
     local sFlaskCol = statsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    sFlaskCol:SetPoint("TOPLEFT", 16, -42)
+    sFlaskCol:SetPoint("TOPLEFT", 16, HDR_Y)
     sFlaskCol:SetWidth(124)
     sFlaskCol:SetJustifyH("LEFT")
     sFlaskCol:SetText("Flask")
 
-    for _, col in ipairs(STAT_COLS) do
-        local hdr = statsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        hdr:SetPoint("TOPLEFT", col.x, -42)
-        hdr:SetWidth(col.w)
-        hdr:SetJustifyH("RIGHT")
-        hdr:SetText(col.label)
+    local function MakeHeaders(cols)
+        local list = {}
+        for _, col in ipairs(cols) do
+            local hdr = statsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+            hdr:SetPoint("TOPLEFT", col.x, HDR_Y)
+            hdr:SetWidth(col.w)
+            hdr:SetJustifyH("RIGHT")
+            hdr:SetText(col.label)
+            list[#list + 1] = hdr
+        end
+        return list
     end
+    local localHdrs, guildHdrs = MakeHeaders(LOCAL_COLS), MakeHeaders(GUILD_COLS)
 
     local sHeaderLine = statsFrame:CreateTexture(nil, "ARTWORK")
     sHeaderLine:SetHeight(1)
-    sHeaderLine:SetPoint("TOPLEFT", 16, -57)
-    sHeaderLine:SetPoint("TOPRIGHT", -16, -57)
+    sHeaderLine:SetPoint("TOPLEFT", 16, HDR_Y - 15)
+    sHeaderLine:SetPoint("TOPRIGHT", -16, HDR_Y - 15)
     sHeaderLine:SetTexture(1, 0.82, 0, 0.35)
 
     statsFrame.rows = {}
     for i, key in ipairs(FLASK_ORDER) do
         local row = {}
-        local y = -64 - (i - 1) * 30
+        local y = HDR_Y - 22 - (i - 1) * 30
         row.icon = statsFrame:CreateTexture(nil, "ARTWORK")
         row.icon:SetSize(24, 24)
         row.icon:SetPoint("TOPLEFT", 16, y)
         row.label = statsFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         row.label:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
-        row.label:SetWidth(94)
+        row.label:SetWidth(110)
         row.label:SetJustifyH("LEFT")
         row.cells = {}
-        for _, col in ipairs(STAT_COLS) do
-            local cell = statsFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-            cell:SetPoint("LEFT", statsFrame, "LEFT", col.x, 0)
-            cell:SetPoint("TOP", row.icon, "TOP", 0, -5)
-            cell:SetWidth(col.w)
-            cell:SetJustifyH("RIGHT")
-            row.cells[col.key] = cell
+        for _, cols in ipairs({ LOCAL_COLS, GUILD_COLS }) do
+            for _, col in ipairs(cols) do
+                local cell = statsFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+                cell:SetPoint("LEFT", statsFrame, "LEFT", col.x, 0)
+                cell:SetPoint("TOP", row.icon, "TOP", 0, -5)
+                cell:SetWidth(col.w)
+                cell:SetJustifyH("RIGHT")
+                row.cells[col.key] = cell
+            end
         end
         statsFrame.rows[key] = row
     end
+    local ROWS_BOTTOM = HDR_Y - 22 - 3 * 30
+
     statsFrame.total = statsFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    statsFrame.total:SetPoint("TOPLEFT", 16, -164)
-    statsFrame.since = statsFrame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    statsFrame.since:SetPoint("TOPLEFT", 16, -186)
+    statsFrame.total:SetPoint("TOPLEFT", 16, ROWS_BOTTOM - 6)
+    statsFrame.info = statsFrame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    statsFrame.info:SetPoint("TOPLEFT", statsFrame.total, "BOTTOMLEFT", 0, -6)
+    statsFrame.info:SetWidth(448)
+    statsFrame.info:SetJustifyH("LEFT")
+    statsFrame.info:SetJustifyV("TOP")
+    statsFrame.info:SetSpacing(3)
+
+    -- notice box (blue = information, orange = warning, red = problem)
+    local notice = CreateFrame("Frame", nil, statsFrame)
+    notice:SetWidth(448)
+    notice:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8",
+        edgeSize = 1, insets = { left = 1, right = 1, top = 1, bottom = 1 } })
+    notice.title = notice:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    notice.title:SetPoint("TOPLEFT", 8, -7); notice.title:SetWidth(432); notice.title:SetJustifyH("LEFT")
+    notice.text = notice:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    notice.text:SetPoint("TOPLEFT", notice.title, "BOTTOMLEFT", 0, -3); notice.text:SetWidth(432)
+    notice.text:SetJustifyH("LEFT"); notice.text:SetSpacing(2)
+    local NOTICE_STYLE = {
+        info = { bg = { 0.06, 0.09, 0.13 }, edge = { 0.24, 0.29, 0.36 }, title = "|cff7fb8ff" },
+        warn = { bg = { 0.12, 0.09, 0.04 }, edge = { 0.42, 0.29, 0.07 }, title = "|cffff9900" },
+        bad  = { bg = { 0.14, 0.04, 0.04 }, edge = { 0.5, 0.12, 0.12 }, title = "|cffff4040" },
+    }
+    local function ShowNotice(style, title, text)
+        local s = NOTICE_STYLE[style] or NOTICE_STYLE.info
+        notice:SetBackdropColor(s.bg[1], s.bg[2], s.bg[3], 1)
+        notice:SetBackdropBorderColor(s.edge[1], s.edge[2], s.edge[3], 1)
+        notice.title:SetText(s.title .. title .. "|r")
+        notice.text:SetText(text or "")
+        local h = 7 + (notice.title:GetStringHeight() or 12) + 3 + ((text and text ~= "") and (notice.text:GetStringHeight() or 12) or 0) + 8
+        notice:SetHeight(h)
+        notice:Show()
+        return h
+    end
 
     StaticPopupDialogs["ONLYFLASKS_RESET_STATS"] = {
         text = "Reset the flask statistics? The record of who received flasks is not affected.",
@@ -335,20 +399,52 @@ do
             Print("Statistics reset.")
         end,
     }
-    local sReset = CreateFrame("Button", nil, statsFrame, "UIPanelButtonTemplate")
-    sReset:SetSize(110, 22); sReset:SetPoint("BOTTOMLEFT", 16, 14); sReset:SetText("Reset statistics")
-    sReset:SetScript("OnClick", function() StaticPopup_Show("ONLYFLASKS_RESET_STATS") end)
-    local sReportGroup = CreateFrame("Button", nil, statsFrame, "UIPanelButtonTemplate")
-    sReportGroup:SetSize(64, 22); sReportGroup:SetPoint("LEFT", sReset, "RIGHT", 6, 0)
-    sReportGroup:SetText("Group")
-    sReportGroup:SetScript("OnClick", ReportStatisticsToGroup)
-    local sReportSelf = CreateFrame("Button", nil, statsFrame, "UIPanelButtonTemplate")
-    sReportSelf:SetSize(54, 22); sReportSelf:SetPoint("LEFT", sReportGroup, "RIGHT", 4, 0)
-    sReportSelf:SetText("Self")
-    sReportSelf:SetScript("OnClick", function() ReportStatistics("self") end)
 
-    RefreshStats = function()
-        if not DB or not ACCOUNT_DB or not ACCOUNT_DB.stats then return end
+    -- bottom buttons: reused for every tab and state
+    local btns = {}
+    for i = 1, 4 do
+        local b = CreateFrame("Button", nil, statsFrame, "UIPanelButtonTemplate")
+        b:SetSize(80, 22)
+        if i == 1 then b:SetPoint("BOTTOMLEFT", 16, 14) end
+        btns[i] = b
+    end
+    -- list = { {label, w, fn}, ... , left = n }: the first n sit on the left, the rest on the right
+    local function SetButtons(list)
+        local leftCount = list.left or #list
+        local x = 16
+        for i = 1, leftCount do
+            local spec, b = list[i], btns[i]
+            b:ClearAllPoints(); b:SetPoint("BOTTOMLEFT", statsFrame, "BOTTOMLEFT", x, 14)
+            x = x + (spec.w or 80) + 4
+        end
+        local rx = 16
+        for i = #list, leftCount + 1, -1 do
+            local spec, b = list[i], btns[i]
+            b:ClearAllPoints(); b:SetPoint("BOTTOMRIGHT", statsFrame, "BOTTOMRIGHT", -rx, 14)
+            rx = rx + (spec.w or 80) + 4
+        end
+        for i, b in ipairs(btns) do
+            local spec = list[i]
+            if spec then
+                b:SetText(spec.label); b:SetWidth(spec.w or 80)
+                b:SetScript("OnClick", spec.fn)
+                b:Show()
+            else
+                b:Hide()
+            end
+        end
+    end
+
+    local function SetTab(which)
+        tab = which
+        RefreshStats()
+    end
+    tabLocal:SetScript("OnClick", function() SetTab("local") end)
+    tabGuild:SetScript("OnClick", function() SetTab("guild") end)
+
+    local function TotalOf(c) return (c.rage or 0) + (c.frost or 0) + (c.stone or 0) end
+
+    local function RefreshLocal()
         local stats = ACCOUNT_DB.stats
         local now = time()
         local buckets = {
@@ -360,8 +456,6 @@ do
             local lifetime = stats[key] or 0
             total = total + lifetime
             local row = statsFrame.rows[key]
-            row.icon:SetTexture(FlaskIcon(key))
-            row.label:SetText(FLASKS[key].short)
             row.cells.lifetime:SetText(tostring(lifetime))
             for _, period in ipairs({ "day", "week", "month", "year" }) do
                 local bucket = stats.periods and stats.periods[period] and stats.periods[period][buckets[period]]
@@ -369,13 +463,127 @@ do
             end
         end
         statsFrame.total:SetText("Lifetime total: |cffffd200" .. total .. "|r")
-        statsFrame.since:SetText("Counting since " .. date("%Y-%m-%d %H:%M", stats.since or now))
+        statsFrame.info:SetText("Counting since " .. date("%Y-%m-%d %H:%M", stats.since or now) .. " · all characters on this account")
+        local h = 0
+        if GuildRole() == "otherguild" then
+            h = ShowNotice("warn", "Guild mode: inactive on this character",
+                string.format("%s is in <%s>, not the bound guild <%s>. Trades here count toward local statistics only.",
+                    UnitName("player"), tostring(CurrentGuild()), tostring(ACCOUNT_DB.guild.bound)))
+        end
+        SetButtons({
+            { label = "Reset statistics", w = 110, fn = function() StaticPopup_Show("ONLYFLASKS_RESET_STATS") end },
+            { label = "Group", w = 64, fn = function() ReportStatisticsToGroup() end },
+            { label = "Self", w = 54, fn = function() ReportStatistics("self") end },
+        })
+        return h
+    end
+
+    local function RefreshGuild()
+        local role = GuildRole()
+        local g = ACCOUNT_DB.guild
+        local v = CurrentView(GS.view)
+        local me = UnitName("player")
+        local h = 0
+        Vis(viewOnly, role == "viewer")
+        for _, key in ipairs(FLASK_ORDER) do
+            local row = statsFrame.rows[key]
+            for _, c in ipairs({ "gT", "gM", "gK" }) do
+                local val = v and v[c:sub(2)][key]
+                row.cells[c]:SetText(val and tostring(val) or "|cff6f6f6f–|r")
+            end
+        end
+        statsFrame.total:SetText(v and ("Guild total: |cffffd200" .. TotalOf(v.T) .. "|r") or "")
+        local lines = {}
+        if role == "writer" or role == "relay" or role == "viewer" then
+            if v or g.last then lines = GuildStatusLines() end
+        end
+        if role == "relay" then
+            for _, l in ipairs(RelayStatusLines()) do lines[#lines + 1] = l end
+        end
+        statsFrame.info:SetText(table.concat(lines, "\n"))
+
+        local refresh = { label = "Refresh", w = 74, fn = function() RefreshGuildData("button"); Print("Reading Guild Information...") end }
+        local group = { label = "Group", w = 64, fn = function() ReportGuildStatistics("group") end }
+        local self_ = { label = "Self", w = 54, fn = function() ReportGuildStatistics("self") end }
+        local options = { label = "Guild sync options", w = 140, fn = function() ShowGuildOptions(true) end }
+
+        if role == "off" then
+            h = ShowNotice("info", "Guild mode is off for " .. me,
+                "Turn it on to count this character's raid flasks toward the guild record in Guild Information. Local statistics keep counting either way.")
+            SetButtons({ { label = "Turn on guild mode", w = 140, fn = function() SetGuildMode(true) end }, options })
+        elseif role == "noguild" then
+            h = ShowNotice("info", me .. " is not in a guild", "Guild sync needs a guild. Local statistics keep counting.")
+            SetButtons({ options })
+        elseif role == "otherguild" then
+            h = ShowNotice("warn", "Guild mode: inactive on this character",
+                string.format("%s is in <%s>, not the bound guild <%s>. Trades here count toward local statistics only.",
+                    me, tostring(CurrentGuild()), tostring(g.bound)))
+            SetButtons({ { label = "Bind to <" .. tostring(CurrentGuild()) .. ">", w = 180, fn = function() AskBindGuild() end }, options })
+        elseif not GS.infoLoaded and not v then
+            h = ShowNotice("info", "Reading Guild Information...", "This takes a few seconds after logging in.")
+            SetButtons({ refresh })
+        elseif GS.conflict and role == "writer" then
+            local k = GS.conflict.kind
+            h = ShowNotice("bad", "Guild sync paused",
+                (k == "missing" and "The flask record is missing from Guild Information.")
+                or (k == "older" and "Guild Information has an older flask record than the last one confirmed.")
+                or "The flask record in Guild Information was changed by hand.")
+            SetButtons({ group, self_, { label = "Resolve...", w = 90, fn = function() ShowGuildConflictPopup(GS.conflict) end }, refresh, left = 2 })
+        elseif not v and not g.last then
+            if role == "writer" then
+                h = ShowNotice("info", "No guild flask record yet",
+                    "Start it with your local statistics as the starting point. You can check and change the numbers before anything is written.")
+                SetButtons({ { label = "Start record...", w = 110, fn = function() ShowImport() end }, refresh })
+            else
+                h = ShowNotice("info", "No guild flask record yet",
+                    string.format("An officer of <%s> needs to start it from their OnlyFlasks statistics window. Until then, trades by %s count toward local statistics only.",
+                        tostring(g.bound), me))
+                SetButtons({ refresh })
+            end
+        elseif role == "writer" then
+            SetButtons({ group, self_, { label = "Sync now", w = 80, fn = function() GuildSyncNow() end }, refresh, left = 2 })
+        elseif role == "relay" then
+            SetButtons({ group, self_, { label = "Send via relay", w = 110, fn = function() RelayTick(true); Print("Looking for an officer to send your flask counts to.") end }, left = 2 })
+        else -- viewer
+            h = ShowNotice("info", "Viewing only",
+                me .. " can't edit Guild Information, so trades here count toward local statistics only. Turn on the relay to send them to an officer for approval.")
+            SetButtons({ group, self_, { label = "Turn on relay", w = 100, fn = function() CHAR_DB.relay = true; Print("Relay turned on for " .. me .. "."); RefreshStats() end }, refresh, left = 2 })
+        end
+        return h
+    end
+
+    RefreshStats = function()
+        if not DB or not ACCOUNT_DB or not ACCOUNT_DB.stats or not CHAR_DB then return end
+        local bound = ACCOUNT_DB.guild.bound
+        tabGuild:SetText(bound and ("Guild <" .. bound .. ">") or "Guild")
+        tabGuild:SetWidth(math.min(220, math.max(80, (tabGuild:GetFontString() and tabGuild:GetFontString():GetStringWidth() or 60) + 24)))
+        if tab == "local" then tabLocal:LockHighlight(); tabGuild:UnlockHighlight() else tabGuild:LockHighlight(); tabLocal:UnlockHighlight() end
+        for _, key in ipairs(FLASK_ORDER) do
+            local row = statsFrame.rows[key]
+            row.icon:SetTexture(FlaskIcon(key))
+            row.label:SetText(FLASKS[key].short)
+            for _, col in ipairs(LOCAL_COLS) do Vis(row.cells[col.key], tab == "local") end
+            for _, col in ipairs(GUILD_COLS) do Vis(row.cells[col.key], tab == "guild") end
+        end
+        for _, hdr in ipairs(localHdrs) do Vis(hdr, tab == "local") end
+        for _, hdr in ipairs(guildHdrs) do Vis(hdr, tab == "guild") end
+        notice:Hide()
+        if tab ~= "guild" then viewOnly:Hide() end
+        local noticeH = (tab == "local") and RefreshLocal() or RefreshGuild()
+        -- size the window to fit what is shown
+        local infoText = statsFrame.info:GetText() or ""
+        local infoH = (infoText ~= "") and (statsFrame.info:GetStringHeight() or 14) or 0
+        notice:ClearAllPoints()
+        notice:SetPoint("TOPLEFT", statsFrame.info, "BOTTOMLEFT", 0, infoH > 0 and -10 or 0)
+        local height = -ROWS_BOTTOM + 6 + 16 + 6 + infoH + (noticeH > 0 and (noticeH + 10) or 0) + 50
+        statsFrame:SetHeight(math.max(260, height))
     end
 
     statsFrame:SetScript("OnShow", function() RefreshStats() end)
 
-    ShowStats = function(force)
-        if statsFrame:IsShown() and not force then statsFrame:Hide() else statsFrame:Show() end
+    ShowStats = function(force, which)
+        if which then tab = which end
+        if statsFrame:IsShown() and not force then statsFrame:Hide() else statsFrame:Show(); RefreshStats() end
     end
 end
 
@@ -563,7 +771,8 @@ end
 ---------------------------------------------------------------------
 -- Opacity popup, list windows, and options window
 ---------------------------------------------------------------------
-local MakeOpacitySlider, MakeWindow
+local MakeOpacitySlider
+-- shared, set further down: MakeWindow
 do
     local OPACITY_MIN = 0.2
     local opacitySliders = {}
@@ -892,6 +1101,7 @@ do
     ActionButton("Reset statistics", 20, -646, function() StaticPopup_Show("ONLYFLASKS_RESET_STATS") end, 175)
     ActionButton("Reset record", 205, -646, function() StaticPopup_Show("ONLYFLASKS_RESET") end, 175)
     ActionButton("Clear whisper records", 20, -674, function() ClearWhispered() end, 175)
+    ActionButton("Guild sync options", 205, -674, function() ShowGuildOptions(true) end, 175)
 
     local function CountText(x, y)
         local fs = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")

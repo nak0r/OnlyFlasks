@@ -304,6 +304,12 @@ local function SlashHandler(msg)
         DB.reportPrefix = not DB.reportPrefix
         Print("Prefix report lines with 'OnlyFlasks: ': " .. (DB.reportPrefix and "ON" or "OFF"))
 
+    elseif cmd == "sync" or cmd == "guild" then
+        GuildSlash(rest)
+
+    elseif cmd == "relay" then
+        RelaySlash(rest)
+
     elseif cmd == "autogroup" then
         DB.autoGroup = not DB.autoGroup
         Print("Auto-group from trinket hints: " .. (DB.autoGroup and "ON" or "OFF"))
@@ -317,6 +323,8 @@ local function SlashHandler(msg)
         Print("/of learn | /of autogroup | /of autoplace | /of record | /of trademode [group|ungrouped] | /of limit <1-20> | /of combine [now] | /of whisper [clear] | /of announce | /of icon <1-8> | /of prefix | /of stats [reset]")
         Print("/of test (load 25 fake raiders with fake flask counts for testing reports) | /of test clear")
         Print("/of debug [on|off|level <error|info|trace>|clear|dump|echo]  (no argument opens the log window)")
+        Print("/of sync [status|on|off|now|read|bind|import|options|cooldown <s>|reset <day> [hour]|backup [n]]  (guild flask record in Guild Information)")
+        Print("/of relay [status|on|off|send|trust <name>|untrust <name>|list]  (alts send counts to an officer)")
         Print("/of options (all settings in one window) | /of opacity <20-100> | /of border [original|modern|flat] | /of trinkets | /of overrides (list windows)")
     end
 end

@@ -2,6 +2,22 @@
 
 All notable changes to OnlyFlasks are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.13.0] - unreleased
+
+### Added
+- **Guild sync**: an optional shared flask record (total, month, raid week) at the end of the Guild Information tab. Per-character guild mode, one bound guild per account, automatic roles (writer, relay sender, viewer), unwritten counts that are cleared only after a write shows up, and protection against two officers writing at once.
+- **Statistics window tabs**: **Local** (unchanged numbers) and **Guild <name>**, with status lines, a notice for the current state and buttons that fit it (Sync now, Read Info/Refresh, Start record, Send via relay, Turn on relay).
+- **One-time import** to start a guild record from local statistics, with editable numbers and a guild-member hint.
+- **Popups** when the guild record goes missing, goes back to an older write or is edited by hand: Restore / Use Guild Info's numbers / Not now.
+- **Relay**: alts that can't edit Guild Information send their counts to an online officer over hidden addon messages. Trusted list per account with a Trust & apply / Apply once / Reject popup for unknown senders.
+- **Guild sync options** window (Options › Guild sync options, or `/of sync options`), `/of sync ...` and `/of relay ...` commands, and backups of the last 10 Guild Information texts.
+- Log entries now record the giving character, their guild and whether the trade counted toward the guild.
+
+### Changed
+- `OnlyFlasks.lua` is split into modules (Core, Data, Trade, UI_Main, UI_Windows, Events) sharing one namespace. No behavior change from the split itself.
+- New per-character saved variable `OnlyFlasksPerCharDB` (guild mode and relay switches).
+- A record written by the 0.11 test build is read and upgraded on the next write (its total and began date carry over; month and week start fresh).
+
 ## [0.12.1]
 
 ### Added

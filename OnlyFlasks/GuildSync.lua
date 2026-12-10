@@ -1,0 +1,804 @@
+local _, ns = ...
+setfenv(1, ns.env)
+
+---------------------------------------------------------------------
+-- Guild sync: keeps a shared flask record in the Guild Information tab
+---------------------------------------------------------------------
+-- Block at the end of Guild Information (only this block is ever replaced):
+--   [OF:B=<YYYYMMDD>;S=<seq>;W=<name>;T=r,f,s;M=<YYYYMM>:r,f,s;K=<YYYYMMDD>:r,f,s]
+--   B = date the record began, S = write number, W = character that wrote it,
+--   T = total, M = month (key = server year+month), K = raid week (key = server date of the reset).
+-- A month or week whose key is not the current one counts as 0.
+--
+-- Each account keeps an unwritten count (flasks given since the last write, grouped by month and
+-- week key). A write reads the block, adds the unwritten count, writes, and clears the count only
+-- after a later read shows our write (same S, our name). Relayed counts from alts are merged the same way.
+
+GS = {
+    infoLoaded = false,      -- Guild Information text has been received since login
+    rosterUpdates = 0,
+    view = nil,              -- last parsed block (as read)
+    conflict = nil,          -- { kind = "missing"|"older"|"edited", block = parsed }
+    askedConflict = {},      -- conflict kinds already shown as a popup this session
+    lastWriteAt = 0,         -- GetTime() of our last write
+    lastReadAt = nil,        -- time() of the last read of Guild Information
+    writeWanted = false,     -- write on the next roster update
+    writeRequestedAt = 0,
+    lastTrigger = "not synced yet",
+    serverOffset = 0,        -- seconds to add to time() to get the server's wall clock
+    paused = false,
+}
+
+local MAX_INFO = 500
+local WEEK = 7 * 24 * 3600
+local MAX_BACKUPS = 10
+local CONFIRM_TIMEOUT = 120
+local REF_BLOCK = "[OF:B=20261231;S=999999;W=" .. string.rep("x", 24) ..
+    ";T=999999,999999,999999;M=202612:99999,99999,99999;K=20261231:99999,99999,99999]"
+
+WEEKDAYS = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" }
+
+---------------------------------------------------------------------
+-- Count tables: { rage = n, frost = n, stone = n }
+-- Deltas: { t = counts, m = { [monthKey] = counts }, k = { [weekKey] = counts } }
+---------------------------------------------------------------------
+local function Zero() return { rage = 0, frost = 0, stone = 0 } end
+local function CountsSum(c) return (c.rage or 0) + (c.frost or 0) + (c.stone or 0) end
+local function AddCounts(dst, src, sign)
+    sign = sign or 1
+    for _, k in ipairs(FLASK_ORDER) do dst[k] = (dst[k] or 0) + sign * (src[k] or 0) end
+    return dst
+end
+local function CountsEqual(a, b)
+    for _, k in ipairs(FLASK_ORDER) do if (a[k] or 0) ~= (b[k] or 0) then return false end end
+    return true
+end
+function NewDelta() return { t = Zero(), m = {}, k = {} } end
+function DeltaEmpty(d)
+    if not d then return true end
+    for _, k in ipairs(FLASK_ORDER) do if (d.t[k] or 0) ~= 0 then return false end end
+    for _, c in pairs(d.m) do for _, k in ipairs(FLASK_ORDER) do if (c[k] or 0) ~= 0 then return false end end end
+    for _, c in pairs(d.k) do for _, k in ipairs(FLASK_ORDER) do if (c[k] or 0) ~= 0 then return false end end end
+    return true
+end
+function DeltaAdd(dst, src, sign)
+    AddCounts(dst.t, src.t, sign)
+    for key, c in pairs(src.m) do dst.m[key] = AddCounts(dst.m[key] or Zero(), c, sign) end
+    for key, c in pairs(src.k) do dst.k[key] = AddCounts(dst.k[key] or Zero(), c, sign) end
+    return dst
+end
+function DeltaTotal(d) return d and CountsSum(d.t) or 0 end
+local function DeltaCopy(d) return DeltaAdd(NewDelta(), d) end
+
+---------------------------------------------------------------------
+-- Saved data
+---------------------------------------------------------------------
+-- ACCOUNT_DB.guild: bound, pending, inflight, last, backups, resetAnchor, resetSource,
+--                   fallbackDay, fallbackHour, trusted, outbox, applied, lastConfirm
+-- CHAR_DB (per character): guildMode, relay
+function InitGuildSavedVariables()
+    OnlyFlasksPerCharDB = OnlyFlasksPerCharDB or {}
+    CHAR_DB = OnlyFlasksPerCharDB
+    if CHAR_DB.guildMode == nil then CHAR_DB.guildMode = false end
+    if CHAR_DB.relay == nil then CHAR_DB.relay = false end
+    ACCOUNT_DB.guild = ACCOUNT_DB.guild or {}
+    local g = ACCOUNT_DB.guild
+    g.pending = g.pending or NewDelta()
+    g.backups = g.backups or {}
+    g.trusted = g.trusted or {}
+    g.outbox = g.outbox or {}
+    g.applied = g.applied or {}
+    if g.fallbackDay == nil then g.fallbackDay = 4 end    -- Wednesday (1 = Sunday)
+    if g.fallbackHour == nil then g.fallbackHour = 0 end
+    if DB.syncCooldown == nil then DB.syncCooldown = 120 end
+    if DB.reportGuildSync == nil then DB.reportGuildSync = true end
+    -- forget relay batch IDs after 30 days
+    local cutoff = time() - 30 * 24 * 3600
+    for id, t in pairs(g.applied) do if t < cutoff then g.applied[id] = nil end end
+end
+
+local function G() return ACCOUNT_DB.guild end
+
+---------------------------------------------------------------------
+-- Server time, month and raid week keys
+---------------------------------------------------------------------
+-- The client only reports the server's hour and minute; compare them with the local clock.
+function UpdateServerOffset()
+    local sh, sm = GetGameTime()
+    if not sh then return end
+    local now = time()
+    local lt = date("*t", now)
+    local diff = (sh * 60 + sm) - (lt.hour * 60 + lt.min)
+    if diff > 12 * 60 then diff = diff - 24 * 60 elseif diff < -12 * 60 then diff = diff + 24 * 60 end
+    diff = math.floor(diff / 15 + 0.5) * 15           -- time zones are whole quarter hours
+    GS.serverOffset = diff * 60
+end
+
+function ServerDate(fmt, t) return date(fmt, (t or time()) + GS.serverOffset) end
+function MonthKey(t) return ServerDate("%Y%m", t) end
+
+-- The real time of a recent weekly reset, from raid lockouts if seen, else from the fallback setting
+function ResetAnchor()
+    local g = G()
+    if g.resetAnchor then return g.resetAnchor, g.resetSource or "lockout" end
+    -- fallback: the most recent <day> <hour>:00 in server time
+    local w = date("*t", time() + GS.serverOffset)
+    w.hour, w.min, w.sec = g.fallbackHour or 0, 0, 0
+    local back = ((w.wday - (g.fallbackDay or 4)) % 7)
+    w.day = w.day - back
+    w.isdst = nil
+    local t = time(w) - GS.serverOffset
+    if t > time() then t = t - WEEK end
+    return t, "setting"
+end
+
+function WeekStart(t)
+    t = t or time()
+    local anchor = ResetAnchor()
+    return anchor + math.floor((t - anchor) / WEEK) * WEEK
+end
+function WeekKey(t) return ServerDate("%Y%m%d", WeekStart(t)) end
+
+-- Weekly lockouts tell us exactly when the next reset is
+function DetectResetFromLockouts()
+    if not GetNumSavedInstances then return end
+    local best
+    for i = 1, GetNumSavedInstances() do
+        local _, _, reset, _, locked, extended, _, isRaid = GetSavedInstanceInfo(i)
+        if locked and isRaid and not extended and reset and reset > 0 then
+            if not best or reset < best then best = reset end
+        end
+    end
+    if not best then return end
+    local nextReset = time() + best
+    nextReset = math.floor(nextReset / 900 + 0.5) * 900     -- resets happen on the quarter hour
+    local g = G()
+    if g.resetAnchor ~= nextReset or g.resetSource ~= "lockout" then
+        g.resetAnchor, g.resetSource = nextReset, "lockout"
+        Dbg(L_INFO, "GSYNC", "weekly reset detected from raid lockout: %s server time", ServerDate("%a %H:%M", nextReset))
+    end
+end
+
+function DescribeReset()
+    local anchor, source = ResetAnchor()
+    local d = ServerDate("%a %H:%M", anchor)
+    if source == "lockout" then return d .. " server (detected from raid lockout)" end
+    return d .. " server (from setting)"
+end
+
+---------------------------------------------------------------------
+-- Block format
+---------------------------------------------------------------------
+local function ParseCounts(s)
+    if not s then return nil end
+    local r, f, st = s:match("^(%-?%d+),(%-?%d+),(%-?%d+)$")
+    if not r then return nil end
+    return { rage = tonumber(r), frost = tonumber(f), stone = tonumber(st) }
+end
+local function FmtCounts(c)
+    return string.format("%d,%d,%d", c.rage or 0, c.frost or 0, c.stone or 0)
+end
+
+-- Returns parsed, prefix, suffix (the text before and after the block, untouched)
+function ParseBlock(text)
+    if type(text) ~= "string" then return nil, "", "" end
+    local s, e, inner = text:find("%[OF:([^%]]*)%]")
+    if not s then return nil, text, "" end
+    local b = { T = Zero(), M = Zero(), K = Zero(), S = 0 }
+    local legacy = true
+    for token in inner:gmatch("[^;]+") do
+        local k, v = token:match("^(%u)=(.*)$")
+        if k == "B" then b.B = v:match("^%d%d%d%d%d%d%d%d$")
+        elseif k == "S" then b.S = tonumber(v) or 0; legacy = false
+        elseif k == "W" then b.W = v
+        elseif k == "T" then b.T = ParseCounts(v) or Zero()
+        elseif k == "M" then
+            local key, c = v:match("^(%d%d%d%d%d%d):(.*)$")
+            if key then b.Mkey, b.M = key, ParseCounts(c) or Zero() end
+        elseif k == "K" then
+            local key, c = v:match("^(%d%d%d%d%d%d%d%d):(.*)$")
+            if key then b.Kkey, b.K = key, ParseCounts(c) or Zero() end
+        end
+    end
+    b.legacy = legacy        -- a block from the 0.11 test build: only B and T carry over
+    return b, text:sub(1, s - 1), text:sub(e + 1)
+end
+
+function BuildBlock(b)
+    return string.format("[OF:B=%s;S=%d;W=%s;T=%s;M=%s:%s;K=%s:%s]",
+        b.B or ServerDate("%Y%m%d"), b.S or 1, b.W or "?", FmtCounts(b.T),
+        b.Mkey or MonthKey(), FmtCounts(b.M), b.Kkey or WeekKey(), FmtCounts(b.K))
+end
+
+-- Month and week counts as of now: zero when the stored key is an older period
+function CurrentView(b)
+    if not b then return nil end
+    local v = { B = b.B, S = b.S, W = b.W, T = AddCounts(Zero(), b.T), M = Zero(), K = Zero() }
+    if b.Mkey == MonthKey() then v.M = AddCounts(Zero(), b.M) end
+    if b.Kkey == WeekKey() then v.K = AddCounts(Zero(), b.K) end
+    return v
+end
+
+local function SameNumbers(a, b)
+    return CountsEqual(a.T, b.T) and CountsEqual(a.M, b.M) and CountsEqual(a.K, b.K)
+        and (a.Mkey or "") == (b.Mkey or "") and (a.Kkey or "") == (b.Kkey or "")
+end
+
+-- base block (or nil) + delta -> new block for now
+local function Combine(base, delta, seq)
+    local mk, kk = MonthKey(), WeekKey()
+    local nb = { B = base and base.B, S = seq, W = UnitName("player"), T = Zero(), M = Zero(), K = Zero(), Mkey = mk, Kkey = kk }
+    if base then
+        AddCounts(nb.T, base.T)
+        if base.Mkey == mk then AddCounts(nb.M, base.M) end
+        if base.Kkey == kk then AddCounts(nb.K, base.K) end
+    end
+    if delta then
+        AddCounts(nb.T, delta.t)
+        if delta.m[mk] then AddCounts(nb.M, delta.m[mk]) end
+        if delta.k[kk] then AddCounts(nb.K, delta.k[kk]) end
+    end
+    for _, k in ipairs(FLASK_ORDER) do      -- never write negative numbers
+        nb.T[k] = math.max(0, nb.T[k]); nb.M[k] = math.max(0, nb.M[k]); nb.K[k] = math.max(0, nb.K[k])
+    end
+    return nb
+end
+
+-- Puts the block where it was, or at the end with a line break; returns the new text and whether it fits
+local function PlaceBlock(text, prefix, suffix, hadBlock, block)
+    local tag = BuildBlock(block)
+    local newText, refText
+    if hadBlock then
+        newText = prefix .. tag .. suffix
+        refText = prefix .. REF_BLOCK .. suffix
+    else
+        local sep = (text ~= "" and not text:find("\n$")) and "\n" or ""
+        newText = text .. sep .. tag
+        refText = text .. sep .. REF_BLOCK
+    end
+    return newText, #newText <= MAX_INFO, #refText <= MAX_INFO, #refText
+end
+
+function GuildInfoSpace()
+    local text = (GetGuildInfoText and GetGuildInfoText()) or ""
+    local parsed, prefix, suffix = ParseBlock(text)
+    local blockLen = parsed and (#text - #prefix - #suffix) or 0
+    return #text - blockLen, blockLen, MAX_INFO
+end
+
+---------------------------------------------------------------------
+-- Who am I in the bound guild?
+---------------------------------------------------------------------
+function CurrentGuild()
+    if not (IsInGuild and IsInGuild()) then return nil end
+    local name = GetGuildInfo and GetGuildInfo("player")
+    if not name or name == "" then return nil end
+    return name
+end
+
+function InBoundGuild()
+    local g = G()
+    local cur = CurrentGuild()
+    return cur ~= nil and g.bound ~= nil and cur == g.bound
+end
+
+function CanWriteGuildInfo()
+    return InBoundGuild() and CanEditGuildInfo ~= nil and CanEditGuildInfo() and true or false
+end
+
+-- "off", "noguild", "otherguild", "writer", "relay", "viewer"
+function GuildRole()
+    if not CHAR_DB or not CHAR_DB.guildMode then return "off" end
+    local cur = CurrentGuild()
+    if not cur then return "noguild" end
+    if not InBoundGuild() then return "otherguild" end
+    if CanWriteGuildInfo() then return "writer" end
+    if CHAR_DB.relay then return "relay" end
+    return "viewer"
+end
+
+-- Is there a guild record we can add to? (no unwritten count before one exists: the import covers that)
+function GuildRecordKnown()
+    return G().last ~= nil or GS.view ~= nil
+end
+
+-- Should a trade by this character count toward the guild?
+function GuildCountsTrades()
+    local role = GuildRole()
+    return (role == "writer" or role == "relay") and GuildRecordKnown()
+end
+
+---------------------------------------------------------------------
+-- Counting (called from Trade.lua)
+---------------------------------------------------------------------
+-- Returns true when the trade was counted toward the guild (stored in the log entry)
+function GuildOnFlasksGiven(key, n, t)
+    if not GuildCountsTrades() then return false end
+    local p = G().pending
+    local c = { [key] = n }
+    AddCounts(p.t, c)
+    local mk, kk = MonthKey(t), WeekKey(t)
+    p.m[mk] = AddCounts(p.m[mk] or Zero(), c)
+    p.k[kk] = AddCounts(p.k[kk] or Zero(), c)
+    Dbg(L_INFO, "GSYNC", "counted %d x %s toward the guild (unwritten: %d)", n, key, DeltaTotal(p))
+    QueueGuildWrite("trade")
+    return true
+end
+
+function GuildOnFlasksReturned(entry, key, n)
+    if not entry.gc then return end
+    local p = G().pending
+    local c = { [key] = -n }
+    AddCounts(p.t, c)
+    local mk, kk = MonthKey(entry.t), WeekKey(entry.t)
+    p.m[mk] = AddCounts(p.m[mk] or Zero(), c)
+    p.k[kk] = AddCounts(p.k[kk] or Zero(), c)
+    Dbg(L_INFO, "GSYNC", "took %d x %s back out of the guild count (returned)", n, key)
+    QueueGuildWrite("return")
+end
+
+---------------------------------------------------------------------
+-- Backups
+---------------------------------------------------------------------
+local function Backup(text, trigger)
+    local b = G().backups
+    table.insert(b, 1, { t = time(), stamp = date("%Y-%m-%d %H:%M:%S"), guild = CurrentGuild(),
+        by = UnitName("player"), trigger = trigger or "sync", text = text or "" })
+    while #b > MAX_BACKUPS do table.remove(b) end
+end
+
+---------------------------------------------------------------------
+-- Reading
+---------------------------------------------------------------------
+local function AckBatches(batches)
+    for id, from in pairs(batches or {}) do
+        G().applied[id] = time()
+        if RelaySendAck then RelaySendAck(from, id) end
+    end
+end
+
+local function ConfirmInflight(parsed)
+    local g = G()
+    local inf = g.inflight
+    if not inf then return end
+    local me = UnitName("player")
+    if parsed and parsed.S == inf.S and parsed.W == me then
+        Dbg(L_INFO, "GSYNC", "write #%d confirmed", inf.S)
+        g.inflight = nil
+        g.lastWrite = { S = inf.S, delta = inf.delta }   -- kept until a newer write shows up
+        AckBatches(inf.batches)
+        if DB.reportGuildSync then
+            Print(string.format("Wrote the flask record to <%s> Guild Information (write #%d, %d flask(s) added).",
+                tostring(g.bound), inf.S, DeltaTotal(inf.delta)))
+        end
+    elseif parsed and parsed.S == inf.S and parsed.W ~= me then
+        -- another officer wrote the same number from the same starting point: ours was replaced
+        Dbg(L_INFO, "GSYNC", "write #%d was replaced by %s; requeueing %d flask(s)", inf.S, tostring(parsed.W), DeltaTotal(inf.delta))
+        DeltaAdd(g.pending, inf.own or inf.delta)
+        for id, from in pairs(inf.batches or {}) do if RelayRequeue then RelayRequeue(id, from) end end
+        g.inflight = nil
+        g.last = parsed
+        QueueGuildWrite("requeue")
+    elseif parsed and parsed.S > inf.S then
+        -- a later write built on ours
+        Dbg(L_INFO, "GSYNC", "write #%d superseded by #%d (%s); treating as confirmed", inf.S, parsed.S, tostring(parsed.W))
+        g.inflight = nil
+        AckBatches(inf.batches)
+    elseif time() - (inf.at or 0) > CONFIRM_TIMEOUT then
+        Dbg(L_INFO, "GSYNC", "write #%d never showed up in Guild Information; requeueing", inf.S)
+        DeltaAdd(g.pending, inf.own or inf.delta)
+        for id, from in pairs(inf.batches or {}) do if RelayRequeue then RelayRequeue(id, from) end end
+        g.inflight = nil
+        g.last = inf.prevLast
+    end
+end
+
+-- Reads Guild Information, confirms our write, and notices a missing, older or hand-edited block
+function ReadGuildInfo(source)
+    if not InBoundGuild() or not GetGuildInfoText then
+        GS.view = nil
+        return nil
+    end
+    local text = GetGuildInfoText() or ""
+    if text == "" and GS.rosterUpdates < 2 then
+        Dbg(L_TRACE, "GSYNC", "Guild Information still empty after %d roster update(s); waiting", GS.rosterUpdates)
+        return nil
+    end
+    GS.infoLoaded = true
+    GS.lastReadAt = time()
+    local parsed = ParseBlock(text)
+    local g = G()
+    ConfirmInflight(parsed)
+    GS.view = parsed
+
+    -- another officer replaced our confirmed write with the same number (both started from the same text)
+    local lw = g.lastWrite
+    if lw and parsed and not g.inflight and not parsed.legacy then
+        if parsed.S == lw.S and parsed.W ~= UnitName("player") then
+            Dbg(L_INFO, "GSYNC", "write #%d was replaced by %s; requeueing %d flask(s)", lw.S, tostring(parsed.W), DeltaTotal(lw.delta))
+            DeltaAdd(g.pending, lw.delta)
+            g.lastWrite = nil
+            g.last = parsed
+            QueueGuildWrite("requeue")
+        elseif parsed.S > lw.S then
+            g.lastWrite = nil
+        end
+    end
+
+    local conflict
+    if g.inflight then
+        -- our own write has not shown up yet: what we read is the text from before it
+    elseif not parsed then
+        if g.last then conflict = { kind = "missing" } end
+    elseif g.last and not parsed.legacy then
+        if parsed.S < g.last.S then
+            conflict = { kind = "older", block = parsed }
+        elseif parsed.S == g.last.S and not SameNumbers(parsed, g.last) and not g.inflight then
+            conflict = { kind = "edited", block = parsed }
+        end
+    end
+    if conflict then
+        if not GS.conflict or GS.conflict.kind ~= conflict.kind then
+            Dbg(L_INFO, "GSYNC", "guild record problem: %s (%s)", conflict.kind, tostring(source))
+        end
+        GS.conflict = conflict
+        if CanWriteGuildInfo() and CHAR_DB.guildMode and not GS.askedConflict[conflict.kind] then
+            GS.askedConflict[conflict.kind] = true
+            if ShowGuildConflictPopup then ShowGuildConflictPopup(conflict) end
+        end
+    else
+        GS.conflict = nil
+        if parsed and (not g.last or parsed.legacy or parsed.S >= (g.last.S or 0)) then
+            g.last = parsed
+        end
+    end
+    if GS.writeWanted then
+        GS.writeWanted = false
+        WriteGuildInfo(GS.writeTrigger or "auto")
+    end
+    if RefreshStats then RefreshStats() end
+    return parsed
+end
+
+---------------------------------------------------------------------
+-- Writing
+---------------------------------------------------------------------
+function CooldownRemaining()
+    local cd = tonumber(DB.syncCooldown) or 120
+    if GS.lastWriteAt <= 0 then return 0 end
+    return math.max(0, GS.lastWriteAt + cd - GetTime())
+end
+
+-- Something to write: our own unwritten count or relayed batches
+local function HasWork()
+    if not DeltaEmpty(G().pending) then return true end
+    return RelayIncomingWaiting and RelayIncomingWaiting() or false
+end
+
+-- Asks the server for fresh guild data and writes when it arrives
+function QueueGuildWrite(trigger)
+    if GuildRole() ~= "writer" then return end
+    if not HasWork() then return end
+    GS.writeTrigger = trigger
+    if GS.writeScheduled then return end
+    GS.writeScheduled = true
+    local wait = math.max(2, CooldownRemaining() + 1)
+    After(wait, Safe("guildWrite", function()
+        GS.writeScheduled = false
+        if GuildRole() ~= "writer" or not HasWork() then return end
+        if CooldownRemaining() > 0 then QueueGuildWrite(trigger); return end
+        GS.writeWanted = true
+        GS.writeRequestedAt = GetTime()
+        if GuildRoster then GuildRoster() end
+        -- if the roster update does not come, write from what we have
+        After(10, Safe("guildWriteFallback", function()
+            if GS.writeWanted and GetTime() - GS.writeRequestedAt >= 9 then
+                GS.writeWanted = false
+                ReadGuildInfo("write-fallback")
+                WriteGuildInfo(trigger)
+            end
+        end))
+    end))
+end
+
+-- forceBlock: write exactly this block plus the unwritten count (restore after a problem)
+function WriteGuildInfo(trigger, opts)
+    opts = opts or {}
+    local g = G()
+    if GuildRole() ~= "writer" then
+        Dbg(L_TRACE, "GSYNC", "write skipped: role %s", GuildRole())
+        return false, "This character can't write to Guild Information."
+    end
+    if not GS.infoLoaded and not opts.force then return false, "Guild Information has not loaded yet." end
+    if GS.conflict and not opts.resolve then
+        return false, "Guild sync is paused until the guild record problem is answered."
+    end
+    if g.inflight and not opts.resolve then
+        ConfirmInflight(ParseBlock(GetGuildInfoText() or ""))
+        if g.inflight then return false, "Waiting for the last write to show up." end
+    end
+    if not opts.force and CooldownRemaining() > 0 then
+        QueueGuildWrite(trigger)
+        return false, string.format("Cooldown: %ds left.", math.ceil(CooldownRemaining()))
+    end
+
+    local text = GetGuildInfoText() or ""
+    local parsed, prefix, suffix = ParseBlock(text)
+    local base = opts.base or parsed
+    if not base and not opts.import then
+        return false, "No guild flask record yet. Start it with the import."
+    end
+
+    local own = DeltaCopy(g.pending)
+    local delta = DeltaCopy(g.pending)
+    local batches = {}
+    if RelayTakeIncoming then
+        for id, b in pairs(RelayTakeIncoming()) do
+            DeltaAdd(delta, b.delta)
+            batches[id] = b.from
+        end
+    end
+    if DeltaEmpty(delta) and not opts.resolve and not opts.import and parsed and not parsed.legacy then
+        return true, "Nothing to write."
+    end
+
+    local seq = math.max(base and base.S or 0, (opts.minSeq or 0)) + 1
+    local block = opts.import and opts.import or Combine(base, delta, seq)
+    if opts.import then
+        -- the import replaces the unwritten count: local statistics already hold those flasks
+        own, delta = NewDelta(), NewDelta()
+        block.S, block.W = 1, UnitName("player")
+    end
+    block.B = block.B or (base and base.B) or ServerDate("%Y%m%d")
+
+    local newText, fits, refFits, refLen = PlaceBlock(text, prefix, suffix, parsed ~= nil, block)
+    if not fits or not refFits then
+        for id, from in pairs(batches) do if RelayRequeue then RelayRequeue(id, from) end end
+        local msg = string.format("Not enough room in Guild Information: needs up to %d of %d characters. Nothing was written.",
+            math.max(#newText, refLen), MAX_INFO)
+        Print("|cffff4040" .. msg .. "|r")
+        Dbg(L_ERR, "GSYNC", "%s", msg)
+        return false, msg
+    end
+
+    Backup(text, trigger)
+    SetGuildInfoText(newText)
+    GS.lastWriteAt = GetTime()
+    GS.lastTrigger = (trigger or "sync") .. " @ " .. date("%H:%M:%S")
+    g.pending = NewDelta()
+    g.inflight = { S = block.S, delta = delta, own = own, at = time(), batches = batches, prevLast = g.last }
+    g.last = block
+    GS.view = block
+    GS.conflict = nil
+    Dbg(L_INFO, "GSYNC", "wrote %s (%s)", BuildBlock(block), tostring(trigger))
+    -- check that it stuck
+    After(3, Safe("guildConfirm", function()
+        ReadGuildInfo("confirm")            -- the client often has the new text right away
+        if g.inflight and GuildRoster then GuildRoster() end
+    end))
+    After(CONFIRM_TIMEOUT + 5, Safe("guildConfirmTimeout", function()
+        if g.inflight and g.inflight.S == block.S then ReadGuildInfo("confirm-timeout") end
+    end))
+    if RefreshStats then RefreshStats() end
+    return true, "Written."
+end
+
+---------------------------------------------------------------------
+-- Answers to the popups
+---------------------------------------------------------------------
+function GuildResolve(action)
+    local c = GS.conflict
+    local g = G()
+    if action == "restore" then
+        local text = GetGuildInfoText() or ""
+        local parsed = ParseBlock(text)
+        local ok, msg = WriteGuildInfo("restore", { resolve = true, force = true, base = g.last,
+            minSeq = math.max(parsed and parsed.S or 0, g.last and g.last.S or 0) })
+        Print(ok and "Restored the guild flask record." or ("Restore failed: " .. tostring(msg)))
+    elseif action == "useguild" and c and c.block then
+        g.last = c.block
+        GS.conflict = nil
+        Print("Using the numbers in Guild Information.")
+        QueueGuildWrite("after-accept")
+    elseif action == "off" then
+        CHAR_DB.guildMode = false
+        GS.conflict = nil
+        Print("Guild mode turned off for " .. UnitName("player") .. ". Turn it back on in the guild sync options.")
+    end
+    if RefreshStats then RefreshStats() end
+end
+
+---------------------------------------------------------------------
+-- Binding and guild mode
+---------------------------------------------------------------------
+function SetGuildMode(on)
+    CHAR_DB.guildMode = on and true or false
+    if on then
+        local cur = CurrentGuild()
+        if not G().bound and cur then
+            G().bound = cur
+            Print("Guild sync bound to <" .. cur .. "> for every character on this account.")
+        end
+        RefreshGuildData("guild-mode-on")
+    end
+    Dbg(L_INFO, "GSYNC", "guild mode %s for %s", on and "on" or "off", tostring(UnitName("player")))
+    if RefreshStats then RefreshStats() end
+end
+
+function BindGuild(name)
+    local g = G()
+    if g.bound == name then return end
+    if not DeltaEmpty(g.pending) or g.inflight then
+        g.setAside = g.setAside or {}
+        table.insert(g.setAside, { guild = g.bound, pending = g.pending, inflight = g.inflight, t = time() })
+    end
+    g.bound, g.pending, g.inflight, g.last = name, NewDelta(), nil, nil
+    GS.view, GS.conflict, GS.askedConflict, GS.infoLoaded = nil, nil, {}, false
+    Print("Guild sync bound to <" .. tostring(name) .. ">.")
+    RefreshGuildData("bind")
+end
+
+function RefreshGuildData(source)
+    UpdateServerOffset()
+    if RequestRaidInfo then RequestRaidInfo() end
+    if GuildRoster then GuildRoster() end
+    GS.refreshSource = source
+end
+
+---------------------------------------------------------------------
+-- One-time import
+---------------------------------------------------------------------
+function ImportAvailable()
+    return GuildRole() == "writer" and GS.infoLoaded and not GS.view and not G().last
+end
+
+-- Suggested starting numbers: local total, local month, week rebuilt from the trade log
+function ImportSuggestion()
+    local stats = ACCOUNT_DB.stats
+    local s = { B = date("%Y%m%d", stats.since or time()), T = Zero(), M = Zero(), K = Zero() }
+    for _, k in ipairs(FLASK_ORDER) do s.T[k] = stats[k] or 0 end
+    local mb = stats.periods and stats.periods.month and stats.periods.month[date("%Y-%m")]
+    if mb then for _, k in ipairs(FLASK_ORDER) do s.M[k] = mb[k] or 0 end end
+    local ws = WeekStart()
+    local since = stats.since or 0
+    local recipients = {}
+    local function scan(log)
+        for _, e in ipairs(log or {}) do
+            if not e.noStats and e.t and e.t >= ws and e.t >= since and e.flask and (e.count or 0) > 0 then
+                s.K[e.flask] = (s.K[e.flask] or 0) + e.count
+                recipients[#recipients + 1] = { name = e.name, n = e.count }
+            end
+        end
+    end
+    scan(DB.log)
+    for _, h in ipairs(DB.history or {}) do scan(h.log) end
+    for _, k in ipairs(FLASK_ORDER) do
+        s.M[k] = math.max(s.M[k], 0)
+        s.K[k] = math.min(s.K[k], s.M[k] > 0 and s.M[k] or s.K[k], s.T[k])
+    end
+    -- hint: how many of this week's flasks went to current guild members
+    local members = {}
+    if GetNumGuildMembers then
+        for i = 1, GetNumGuildMembers() do
+            local n = GetGuildRosterInfo(i)
+            if n then members[(n:match("^([^%-]+)") or n)] = true end
+        end
+    end
+    local inGuild, total, others, seen = 0, 0, {}, {}
+    for _, r in ipairs(recipients) do
+        total = total + r.n
+        if members[r.name] then inGuild = inGuild + r.n
+        elseif not seen[r.name] then seen[r.name] = true; others[#others + 1] = r.name end
+    end
+    s.hint = { inGuild = inGuild, total = total, others = others, rosterSize = Len(members) }
+    s.weekStart = ws
+    return s
+end
+
+function DoImport(values)
+    local b = { B = values.B, T = values.T, M = values.M, K = values.K, Mkey = MonthKey(), Kkey = WeekKey() }
+    local ok, msg = WriteGuildInfo("import", { import = b, force = true })
+    if ok then Print("Started the guild flask record for <" .. tostring(G().bound) .. ">.") end
+    return ok, msg
+end
+
+---------------------------------------------------------------------
+-- Status text for the stats window and /of sync status
+---------------------------------------------------------------------
+function GuildStatusLines()
+    local g = G()
+    local lines = {}
+    local role = GuildRole()
+    local v = GS.view
+    local bound = g.bound and ("<" .. g.bound .. ">") or "(none)"
+    if v then
+        if v.legacy then
+            lines[#lines + 1] = string.format("Guild record %s: began %s · from the test build, upgraded on the next write", bound, FormatYMD(v.B))
+        else
+            lines[#lines + 1] = string.format("Guild record %s: began %s · write #%d by %s", bound, FormatYMD(v.B), v.S or 0, tostring(v.W or "?"))
+        end
+    end
+    lines[#lines + 1] = string.format("Week since %s · Month: %s", ServerDate("%a %Y-%m-%d %H:%M", WeekStart()) .. " server", ServerDate("%b %Y"))
+    if role == "writer" then
+        local unwritten = DeltaTotal(g.pending) + (g.inflight and DeltaTotal(g.inflight.delta) or 0)
+        local rem = CooldownRemaining()
+        local s = "Unwritten: " .. (unwritten ~= 0 and ("|cffff9900" .. unwritten .. " flask(s)|r") or "none")
+        if g.inflight then s = s .. " · write #" .. g.inflight.S .. " waiting to show up" end
+        if unwritten ~= 0 and rem > 0 then s = s .. string.format(" · next write in %ds", math.ceil(rem)) end
+        lines[#lines + 1] = s
+        lines[#lines + 1] = "Permission: |cff20ff20can edit Guild Information|r"
+        local trusted = Len(g.trusted)
+        lines[#lines + 1] = "Relay: " .. (CHAR_DB.relay and "|cff20ff20on|r" or "off") .. string.format(" · %d trusted character(s)", trusted)
+        local other, block, max = GuildInfoSpace()
+        lines[#lines + 1] = string.format("Guild Info space: %d / %d (guild text %d, flask record %d)", other + block, max, other, block)
+    elseif role == "relay" then
+        lines[#lines + 1] = "Permission: |cffff4040this rank can't edit Guild Information|r"
+    end
+    if GS.conflict then
+        local k = GS.conflict.kind
+        local txt = (k == "missing" and "the flask record is missing from Guild Information")
+            or (k == "older" and "Guild Information has an older flask record")
+            or "the flask record in Guild Information was edited by hand"
+        lines[#lines + 1] = "|cffff4040Problem: " .. txt .. (role == "writer" and " (sync paused)" or "") .. "|r"
+    end
+    if GS.lastReadAt and role ~= "writer" then
+        lines[#lines + 1] = "Read from Guild Information at " .. date("%H:%M", GS.lastReadAt)
+    end
+    return lines
+end
+
+function FormatYMD(s)
+    if type(s) ~= "string" then return "?" end
+    local y, m, d = s:match("^(%d%d%d%d)(%d%d)(%d%d)$")
+    if y then return y .. "-" .. m .. "-" .. d end
+    return s
+end
+
+---------------------------------------------------------------------
+-- Events
+---------------------------------------------------------------------
+local ev = CreateFrame("Frame")
+for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "GUILD_ROSTER_UPDATE", "PLAYER_GUILD_UPDATE", "UPDATE_INSTANCE_INFO" }) do
+    ev:RegisterEvent(e)
+end
+local loginDone = false
+ev:SetScript("OnEvent", Safe("GuildSyncEvent", function(_, event, a1)
+    if not DB or not CHAR_DB then return end
+    if event == "PLAYER_ENTERING_WORLD" then
+        if not loginDone then
+            loginDone = true
+            After(3, Safe("guildLogin", function() RefreshGuildData("login") end))
+        end
+    elseif event == "UPDATE_INSTANCE_INFO" then
+        DetectResetFromLockouts()
+    elseif event == "PLAYER_GUILD_UPDATE" then
+        GS.infoLoaded, GS.rosterUpdates, GS.view = false, 0, nil
+        if GuildRoster then GuildRoster() end
+        if RefreshStats then RefreshStats() end
+    elseif event == "GUILD_ROSTER_UPDATE" then
+        GS.rosterUpdates = GS.rosterUpdates + 1
+        if CHAR_DB.guildMode and InBoundGuild() then
+            ReadGuildInfo("roster")
+            if GuildRole() == "writer" and HasWork() and not GS.writeScheduled and not GS.conflict then
+                QueueGuildWrite("roster")
+            end
+        end
+    end
+end))
+
+-- Ticks every 15 s: keeps the server offset current and retries pending work
+local tick = CreateFrame("Frame")
+local acc = 0
+tick:SetScript("OnUpdate", function(_, elapsed)
+    acc = acc + (elapsed or 0)
+    if acc < 15 then return end
+    acc = 0
+    if not DB or not CHAR_DB then return end
+    UpdateServerOffset()
+    if RelayTick then RelayTick() end
+    if CHAR_DB.guildMode and G().inflight and InBoundGuild() then ReadGuildInfo("tick") end
+    if CHAR_DB.guildMode and GuildRole() == "writer" and HasWork() and not GS.writeScheduled and not GS.conflict then
+        QueueGuildWrite("retry")
+    end
+    if UF_StatsGuildVisible and UF_StatsGuildVisible() and RefreshStats then RefreshStats() end
+end)

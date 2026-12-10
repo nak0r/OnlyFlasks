@@ -12,6 +12,7 @@ Built for guild raids where raiders place a trinket in the "will not be traded" 
 - [Usage](#usage)
   - [Suggestion logic](#suggestion-logic)
   - [Groups](#groups)
+- [Guild sync](#guild-sync)
 - [Slash commands](#slash-commands)
 - [Data](#data)
 - [Troubleshooting and debug log](#troubleshooting-and-debug-log)
@@ -29,6 +30,8 @@ Built for guild raids where raiders place a trinket in the "will not be traded" 
 - **Record window (`/of`):** Shows group-collapsible raid roster rows, flask counts, total flasks given, on-hand flask totals, per-raider limits (`1–20`, default `2`), and a group-join reset prompt (with last 10 sessions archived).
 - **Raid announcements & reporting:** Marks you with a chosen raid marker and posts a raid warning (leader/assist only), with optional `Thanks <name>!` credit. Reports can be sent to **Raid**, **Self**, **Guild**, **Party**, or **Say**.
 - **Customization & stats:** Supports **Original**, **Modern (Thin Blizzard)**, and **Flat** borders, adjustable window opacity (`20–100%`), saved trinket/group mappings, **Test mode**, and an account-wide **Stats** window (`Lifetime`, `Day`, `Week`, `Month`, `Year`).
+
+- **Guild sync (optional):** Keeps a shared flask record (total, month, raid week) at the end of your guild's **Guild Information** tab, so every officer adds to the same numbers. See [Guild sync](#guild-sync).
 
 ## Screenshots
 
@@ -81,6 +84,20 @@ Because the 3.3.5 client cannot read a raider's spec in a raid, group assignment
 | Range | Mage, Warlock, Shaman, Priest, Druid |
 
 With `autogroup` enabled (default), trading a trinket that maps to Stoneblood or Endless Rage can also update the raider's group override (except Hunters on Endless Rage).
+
+## Guild sync
+
+Local statistics are account-wide and always count. Guild sync adds a shared record in Guild Information on top of them.
+
+- **Turn it on per character** in the stats window's **Guild** tab or with `/of sync on`. The first character to turn it on binds the account to its guild; every character on the account syncs with that one guild. A character in another guild counts toward local statistics only.
+- **The record** is one line at the end of Guild Information: `[OF:B=<began>;S=<write #>;W=<writer>;T=<total>;M=<month>:<counts>;K=<week>:<counts>]`, about 100 characters. Only that line is ever replaced; the rest of the text is left exactly as it was, and the previous text is backed up (last 10, `/of sync backup`).
+- **Roles** are chosen automatically:
+  - **Writer:** can edit Guild Information. Raid trades are added to an unwritten count and written after the cooldown (default 120 s). A write is cleared only once it shows up in Guild Information.
+  - **Relay sender:** can't edit, relay on. Raid trades are sent to an online officer whose relay is on. Unknown senders get a **Trust & apply / Apply once / Reject** popup on the officer's side.
+  - **Viewer:** can't edit, relay off. The Guild tab shows the record read-only; trades count locally only.
+- **Starting the record:** a writer in a guild with no record gets **Start record...**, which offers local statistics as the starting point (week rebuilt from the trade log) in editable boxes, with a hint of how many of this week's flasks went to current guild members.
+- **Weeks** follow the raid reset, detected from your raid lockouts (fallback: Wednesday 00:00 server time, `/of sync reset <day> [hour]`). Months use the server date.
+- **Problems:** if the record disappears, goes back to an older write, or is edited by hand, writers get a popup (**Restore / Use Guild Info's numbers / Not now**). Writing pauses until it is answered; unwritten flasks keep counting.
 
 ## Slash commands
 
@@ -162,7 +179,15 @@ Key log tags: `INIT`, `TRADE`, `MSG`, `REC`, `PLACE`, `HINT`, `PANEL`, `AUTOPLAC
 ```
 OnlyFlasks/
   OnlyFlasks.toc
-  OnlyFlasks.lua
+  Core.lua        shared namespace, constants, helpers, skinning, debug log
+  Data.lua        saved variables, defaults and migrations
+  GuildSync.lua   guild record: block format, unwritten counts, writes, problems, import
+  Relay.lua       alt -> officer relay over addon messages
+  Trade.lua       trinket hints, trade snapshots, recording and returns
+  UI_Main.lua     trade panel and record window
+  UI_Windows.lua  test roster, debug log, statistics, options
+  UI_Guild.lua    guild popups, import review, guild sync options, /of sync and /of relay
+  Events.lua      event handler and slash commands
 README.md
 CHANGELOG.md
 LICENSE
