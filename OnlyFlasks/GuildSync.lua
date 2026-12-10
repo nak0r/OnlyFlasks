@@ -398,9 +398,9 @@ end
 ---------------------------------------------------------------------
 -- Counting (called from Trade.lua)
 ---------------------------------------------------------------------
--- Returns true when the trade was counted toward the guild (stored in the log entry)
+-- Returns the bound guild's name when the trade was counted toward it (stored in the log entry as gc), else nil
 function GuildOnFlasksGiven(key, n, t)
-    if not GuildCountsTrades() then return false end
+    if not GuildCountsTrades() then return nil end
     local p = G().pending
     local c = { [key] = n }
     AddCounts(p.t, c)
@@ -408,10 +408,14 @@ function GuildOnFlasksGiven(key, n, t)
     p.m[mk] = AddCounts(p.m[mk] or Zero(), c)
     p.k[kk] = AddCounts(p.k[kk] or Zero(), c)
     Dbg(L_INFO, "GSYNC", "counted %d x %s toward the guild (unwritten: %d)", n, key, DeltaTotal(p))
-    if GuildRole() ~= "writer" and GuildRole() ~= "relay" then
+    local role = GuildRole()
+    if role ~= "writer" and role ~= "relay" then
         local g, me = G(), UnitName("player")
-        g.pendingBy = g.pendingBy or {}
-        g.pendingBy[me] = (g.pendingBy[me] or 0) + n
+        -- the officer's Queued row names the characters outside the bound guild (in another guild or none)
+        if role == "otherguild" or role == "noguild" then
+            g.pendingBy = g.pendingBy or {}
+            g.pendingBy[me] = (g.pendingBy[me] or 0) + n
+        end
         if not GS.toldQueued then
             GS.toldQueued = true
             Print(string.format("|cffff9900Queued:|r flasks given by %s are queued for <%s>. They are added to the guild record the next time %s (or another character on this account that can edit <%s> Guild Information) syncs.",
@@ -419,11 +423,18 @@ function GuildOnFlasksGiven(key, n, t)
         end
     end
     QueueGuildWrite("trade")
-    return true
+    return G().bound
 end
 
+-- entry.gc: the guild the trade was counted toward (true in entries from before 0.13.1)
 function GuildOnFlasksReturned(entry, key, n)
     if not entry.gc then return end
+    local bound = G().bound
+    if type(entry.gc) == "string" and not (bound and entry.gc:lower() == bound:lower()) then
+        Dbg(L_INFO, "GSYNC", "return of %d x %s not taken out: it counted toward <%s>, now bound to <%s>",
+            n, key, entry.gc, tostring(bound))
+        return
+    end
     local p = G().pending
     local c = { [key] = -n }
     AddCounts(p.t, c)
@@ -443,6 +454,12 @@ end
 ---------------------------------------------------------------------
 -- Guild Information reads as empty although this guild had text before (a backup or our own record):
 -- treat it as not loaded yet until it has stayed empty for a minute over several roster updates
+-- Guild Information reads as empty and hasn't stayed empty for a minute over several roster updates yet
+function EmptyNotSettled()
+    if not GetGuildInfoText or (GetGuildInfoText() or "") ~= "" then return false end
+    return not (GS.emptySince and GetTime() - GS.emptySince >= 60 and GS.rosterUpdates >= 3)
+end
+
 function EmptyLooksUnloaded()
     if not GetGuildInfoText or (GetGuildInfoText() or "") ~= "" then return false end
     local g = G()
@@ -452,8 +469,7 @@ function EmptyLooksUnloaded()
         if (b.text or "") ~= "" and cur and b.guild and b.guild:lower() == cur:lower() then hadText = true; break end
     end
     if not hadText then return false end
-    local settled = GS.emptySince and GetTime() - GS.emptySince >= 60 and GS.rosterUpdates >= 3
-    return not settled
+    return EmptyNotSettled()
 end
 
 local function Backup(text, trigger)
@@ -537,18 +553,19 @@ local function ConfirmInflight(parsed)
     local g = G()
     local inf = g.inflight
     if not inf then return end
-    local me = UnitName("player")
-    if parsed and parsed.S == inf.S and parsed.W == me then
+    -- the character that made the write (any character on this account may be the one reading it back)
+    local writer = inf.W or UnitName("player")
+    if parsed and parsed.S == inf.S and parsed.W == writer then
         Dbg(L_INFO, "GSYNC", "write #%d confirmed", inf.S)
         g.inflight = nil
         SaveSnapshot(parsed)
-        g.lastWrite = { S = inf.S, delta = inf.delta }   -- kept until a newer write shows up
+        g.lastWrite = { S = inf.S, delta = inf.delta, W = writer }   -- kept until a newer write shows up
         AckBatches(inf.batches)
         if DB.reportGuildSync then
             Print(string.format("Wrote the flask record to <%s> Guild Information (write #%d, %d flask(s) added).",
                 tostring(g.bound), inf.S, DeltaTotal(inf.delta)))
         end
-    elseif parsed and parsed.S == inf.S and parsed.W ~= me then
+    elseif parsed and parsed.S == inf.S and parsed.W ~= writer then
         -- another officer wrote the same number from the same starting point: ours was replaced
         Dbg(L_INFO, "GSYNC", "write #%d was replaced by %s; requeueing %d flask(s)", inf.S, tostring(parsed.W), DeltaTotal(inf.delta))
         DeltaAdd(g.pending, inf.own or inf.delta)
@@ -565,7 +582,7 @@ local function ConfirmInflight(parsed)
         Dbg(L_INFO, "GSYNC", "write #%d never showed up in Guild Information; requeueing", inf.S)
         DeltaAdd(g.pending, inf.own or inf.delta)
         -- remembered in case it still shows up later: then those flasks are already in the record
-        g.unconfirmed = { S = inf.S, own = DeltaCopy(inf.own or inf.delta), at = time() }
+        g.unconfirmed = { S = inf.S, own = DeltaCopy(inf.own or inf.delta), at = time(), W = writer }
         for id, from in pairs(inf.batches or {}) do if RelayRequeue then RelayRequeue(id, from) end end
         g.inflight = nil
         g.last = inf.prevLast
@@ -580,7 +597,7 @@ function ReconcileLateWrite(parsed)
     if not u or not parsed or parsed.legacy then return end
     if g.inflight and g.inflight.S == u.S then
         g.unconfirmed = nil          -- our rewrite reused the number and replaces it (it holds the requeued flasks)
-    elseif parsed.S == u.S and parsed.W == UnitName("player") then
+    elseif parsed.S == u.S and parsed.W == (u.W or UnitName("player")) then
         Dbg(L_INFO, "GSYNC", "write #%d showed up late; taking %d requeued flask(s) back out", u.S, DeltaTotal(u.own))
         DeltaAdd(g.pending, u.own, -1)
         g.unconfirmed = nil
@@ -618,7 +635,7 @@ function ReadGuildInfo(source)
     -- another officer replaced our confirmed write with the same number (both started from the same text)
     local lw = g.lastWrite
     if lw and parsed and not g.inflight and not parsed.legacy then
-        if parsed.S == lw.S and parsed.W ~= UnitName("player") then
+        if parsed.S == lw.S and parsed.W ~= (lw.W or UnitName("player")) then
             Dbg(L_INFO, "GSYNC", "write #%d was replaced by %s; requeueing %d flask(s)", lw.S, tostring(parsed.W), DeltaTotal(lw.delta))
             DeltaAdd(g.pending, lw.delta)
             g.lastWrite = nil
@@ -663,7 +680,8 @@ function ReadGuildInfo(source)
         WriteGuildInfo(GS.writeTrigger or "auto")
     end
     -- first read after a bind: a character that can edit Guild Information and finds no record is asked to start it
-    if GS.offerImport then
+    -- (an empty text that may not have loaded yet waits for a later read)
+    if GS.offerImport and not EmptyNotSettled() then
         GS.offerImport = nil
         if ImportAvailable() and ShowImportOffer then ShowImportOffer() end
     end
@@ -747,6 +765,18 @@ function WriteGuildInfo(trigger, opts)
 
     local text = GetGuildInfoText() or ""
     local parsed, prefix, suffix = ParseBlock(text)
+    if opts.import then
+        -- the import starts a record: never over one that is already there (another officer may have
+        -- started it while the import window was open)
+        if parsed then
+            return false, "The guild already has a flask record in Guild Information. Nothing was written."
+        end
+        -- this account may never have seen this guild's text, so an empty read is only trusted once it has
+        -- stayed empty for a while: the write replaces the whole text
+        if EmptyNotSettled() then
+            return false, "Guild Information reads as empty. Waiting to be sure it has loaded: click Refresh, or try again in a minute."
+        end
+    end
     ReconcileLateWrite(parsed)
     local base = opts.base or parsed
     if not base and not opts.import then
@@ -798,7 +828,7 @@ function WriteGuildInfo(trigger, opts)
     GS.lastWriteAt = GetTime()
     GS.lastTrigger = (trigger or "sync") .. " @ " .. date("%H:%M:%S")
     g.pending, g.pendingBy = NewDelta(), nil
-    g.inflight = { S = block.S, delta = delta, own = own, at = time(), batches = batches, prevLast = g.last }
+    g.inflight = { S = block.S, W = block.W, delta = delta, own = own, at = time(), batches = batches, prevLast = g.last }
     g.last = block
     GS.view = block
     GS.conflict = nil

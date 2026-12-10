@@ -347,7 +347,7 @@ function RecordTrade()
                 if countStats then
                     ACCOUNT_DB.stats[key] = (ACCOUNT_DB.stats[key] or 0) + n
                     UpdatePeriodStats(ACCOUNT_DB.stats, key, n)
-                    if GuildOnFlasksGiven(key, n, entry.t) then entry.gc = true end   -- also counted toward the guild record
+                    entry.gc = GuildOnFlasksGiven(key, n, entry.t)   -- the guild it also counted toward, or nil
                 else
                     Dbg(L_INFO, "REC", "statistics not counted (trade scope is Ungrouped)")
                 end
