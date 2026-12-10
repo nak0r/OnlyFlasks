@@ -662,6 +662,11 @@ function ReadGuildInfo(source)
         GS.writeWanted = false
         WriteGuildInfo(GS.writeTrigger or "auto")
     end
+    -- first read after a bind: a character that can edit Guild Information and finds no record is asked to start it
+    if GS.offerImport then
+        GS.offerImport = nil
+        if ImportAvailable() and ShowImportOffer then ShowImportOffer() end
+    end
     if RefreshStats then RefreshStats() end
     if RefreshGuildOptions then RefreshGuildOptions() end
     return parsed
@@ -870,6 +875,7 @@ function BindGuild()
     local first = (g.bound == nil)
     SetAside(g)
     g.bound = name
+    GS.offerImport = true      -- once Guild Information has loaded: offer to start the record if there is none
     Print("Guild sync bound to <" .. name .. ">. Statistics count towards this guild.")
     RefreshGuildData("bind")
     if first and ShowStats then ShowStats(true, "guild") end

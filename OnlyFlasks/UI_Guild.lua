@@ -371,6 +371,18 @@ imp:SetScript("OnHide", function()
     savedShowOffline = nil
 end)
 
+-- Asked once after binding a guild that has no record yet, if this character can edit Guild Information
+function ShowImportOffer()
+    ShowChoice({
+        text = Guild() .. " has no guild flask record yet. Start it now?",
+        sub = "Your local statistics are the starting point. You can check and change the numbers before anything is written to Guild Information. You can also start it later from the Guild tab.",
+        buttons = {
+            { label = "Start record...", fn = function() ShowImport() end },
+            { label = "Not now" },
+        },
+    })
+end
+
 function ShowImport()
     if not ImportAvailable() then
         if GuildRole() ~= "writer" then Print("Only a character that can edit Guild Information can start the record.")
