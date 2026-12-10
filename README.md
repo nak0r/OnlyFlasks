@@ -93,7 +93,7 @@ Local statistics are account-wide and always count. Guild sync adds a shared rec
 - **The record** is one line at the end of Guild Information: `[OF:B=<began>;S=<write #>;W=<writer>;T=<total>;M=<month>:<counts>;K=<week>:<counts>]`, about 100 characters. Only that line is ever replaced; the rest of the text is left exactly as it was, and the previous text is backed up (last 10, `/of sync backup`).
 - **Roles** are chosen automatically:
   - **Writer:** can edit Guild Information. Raid trades are added to an unwritten count and written after the cooldown (default 120 s). A write is cleared only once it shows up in Guild Information.
-  - **Relay sender:** can't edit, relay on. Raid trades are sent to an online officer whose relay is on. Unknown senders get a **Trust & apply / Apply once / Reject** popup on the officer's side.
+  - **Relay sender:** can't edit, relay on. Raid trades are sent to an online officer whose relay is on. Unknown senders get a **Trust & apply / Apply once / Reject / Never ask about this character** popup on the officer's side; blocked characters are ignored silently.
   - **Viewer:** can't edit, relay off. The Guild tab shows the record read-only; trades count locally only.
 - **Starting the record:** a writer in a guild with no record gets **Start record...**, which offers local statistics as the starting point (week rebuilt from the trade log) in editable boxes, with a hint of how many of this week's flasks went to current guild members.
 - **Weeks** follow the raid reset, detected from your raid lockouts (fallback: Wednesday 00:00 server time, `/of sync reset <day> [hour]`). Months use the server date.

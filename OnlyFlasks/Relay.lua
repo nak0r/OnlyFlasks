@@ -9,7 +9,7 @@ setfenv(1, ns.env)
 --   HERE             whisper to the alt: this officer can write and has the relay on
 --   B <id> <counts>  whisper to the officer: one batch (T=r,f,s M=<key>:r,f,s+... K=<key>:r,f,s+...)
 --   ACK <id>         whisper to the alt: the batch is in Guild Information (write confirmed)
---   REJ <id>         whisper to the alt: the officer rejected the batch
+--   REJ <id>         whisper to the alt: the officer rejected the batch (also sent to blocked senders, so they stop resending)
 -- Sender names come from the server, so the trusted list is keyed by character name.
 
 RELAY_PREFIX = "OnlyFlasks"
@@ -199,12 +199,16 @@ local function AskNext()
             Print(from .. " added to the trusted relay list.")
         elseif choice == "reject" then
             RS.rejected[from] = true
+        elseif choice == "block" then
+            G().blocked[from] = true
+            G().trusted[from] = nil
+            Print(from .. " blocked: relay requests from them are ignored. Undo in the guild sync options or with /of relay unblock " .. from .. ".")
         end
         -- answer every waiting batch from this sender the same way ("once" only covers the first)
         local rest = {}
         for i, item in ipairs(RS.asking) do
             if item.from == from and (i == 1 or choice ~= "once") then
-                if choice == "reject" then Send("REJ " .. item.id, "WHISPER", from)
+                if choice == "reject" or choice == "block" then Send("REJ " .. item.id, "WHISPER", from)
                 else Accept(from, item.id, item.delta) end
             else
                 rest[#rest + 1] = item
@@ -225,7 +229,7 @@ local function OnBatch(from, id, payload)
     if g.applied[id] then Send("ACK " .. id, "WHISPER", from); return end
     if RS.incoming[id] or InFlight(id) then return end
     for _, item in ipairs(RS.asking) do if item.id == id then return end end
-    if RS.rejected[from] then Send("REJ " .. id, "WHISPER", from); return end
+    if RS.rejected[from] or g.blocked[from] then Send("REJ " .. id, "WHISPER", from); return end
     local delta = RelayDecode(payload)
     if not delta then Dbg(L_ERR, "RELAY", "could not read batch %s from %s", id, from); return end
     if g.trusted[from] then
@@ -248,7 +252,7 @@ ev:SetScript("OnEvent", Safe("RelayEvent", function(_, _, prefix, msg, chan, sen
     Dbg(L_TRACE, "RELAY", "got %s %s from %s", tostring(chan), tostring(msg), sender)
     local cmd, rest = msg:match("^(%S+)%s*(.-)$")
     if cmd == "HELLO" then
-        if OfficerRelayOn() and not RS.rejected[sender] then Send("HERE", "WHISPER", sender) end
+        if OfficerRelayOn() and not RS.rejected[sender] and not G().blocked[sender] then Send("HERE", "WHISPER", sender) end
     elseif cmd == "HERE" then
         if GuildRole() == "relay" then
             RS.writer, RS.writerAt = sender, time()
@@ -290,8 +294,36 @@ function RelayTrust(name)
     name = Cap(name)
     if not name then return end
     G().trusted[name] = true
+    G().blocked[name] = nil
     RS.rejected[name] = nil
     Print(name .. " is now trusted for relayed flask counts.")
+end
+
+function RelayBlock(name)
+    name = Cap(name)
+    if not name then return end
+    G().blocked[name] = true
+    G().trusted[name] = nil
+    Print(name .. " blocked: relay requests from them are ignored.")
+end
+
+function RelayUnblock(name)
+    name = Cap(name)
+    if not name then return end
+    if G().blocked[name] then
+        G().blocked[name] = nil
+        RS.rejected[name] = nil
+        Print(name .. " unblocked. Their next relay request will ask you again.")
+    else
+        Print(name .. " is not blocked.")
+    end
+end
+
+function RelayBlockedNames()
+    local out = {}
+    for n in pairs(G().blocked) do out[#out + 1] = n end
+    table.sort(out)
+    return out
 end
 
 function RelayUntrust(name)

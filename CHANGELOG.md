@@ -9,7 +9,7 @@ All notable changes to OnlyFlasks are listed here, newest first. The format foll
 - **Statistics window tabs**: **Local** (unchanged numbers) and **Guild <name>**, with status lines, a notice for the current state and buttons that fit it (Sync now, Read Info/Refresh, Start record, Send via relay, Turn on relay).
 - **One-time import** to start a guild record from local statistics, with editable numbers and a guild-member hint.
 - **Popups** when the guild record goes missing, goes back to an older write or is edited by hand: Restore / Use Guild Info's numbers / Not now.
-- **Relay**: alts that can't edit Guild Information send their counts to an online officer over hidden addon messages. Trusted list per account with a Trust & apply / Apply once / Reject popup for unknown senders.
+- **Relay**: alts that can't edit Guild Information send their counts to an online officer over hidden addon messages. Trusted list per account with a Trust & apply / Apply once / Reject / Never ask about this character popup for unknown senders. Blocked characters are ignored silently (they get a rejection so they stop resending); edit the blocked list in the guild sync options or with `/of relay block|unblock|blocked`.
 - **Guild sync options** window (Options › Guild sync options, or `/of sync options`), `/of sync ...` and `/of relay ...` commands, and backups of the last 10 Guild Information texts.
 - Log entries now record the giving character, their guild and whether the trade counted toward the guild.
 

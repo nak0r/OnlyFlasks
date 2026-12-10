@@ -86,6 +86,7 @@ function InitGuildSavedVariables()
     g.pending = g.pending or NewDelta()
     g.backups = g.backups or {}
     g.trusted = g.trusted or {}
+    g.blocked = g.blocked or {}      -- relay senders an officer never wants to hear from
     g.outbox = g.outbox or {}
     g.applied = g.applied or {}
     if g.fallbackDay == nil then g.fallbackDay = 4 end    -- Wednesday (1 = Sunday)

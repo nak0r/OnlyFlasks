@@ -17,7 +17,7 @@ choice.text:SetPoint("TOP", 0, -40); choice.text:SetWidth(384); choice.text:SetJ
 choice.sub = choice:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 choice.sub:SetPoint("TOP", choice.text, "BOTTOM", 0, -8); choice.sub:SetWidth(384); choice.sub:SetJustifyH("CENTER")
 choice.buttons = {}
-for i = 1, 3 do
+for i = 1, 4 do
     local b = CreateFrame("Button", nil, choice, "UIPanelButtonTemplate")
     b:SetSize(120, 22)
     choice.buttons[i] = b
@@ -42,6 +42,10 @@ ShowNextChoice = function()
         widths[i] = math.max(80, #bs.label * 7 + 20)
         total = total + widths[i] + (i > 1 and 6 or 0)
     end
+    -- widen the popup when the buttons need more room than the default 420
+    local width = math.max(420, total + 40)
+    choice:SetWidth(width)
+    choice.text:SetWidth(width - 36); choice.sub:SetWidth(width - 36)
     local x = -total / 2
     for i, b in ipairs(choice.buttons) do
         local bs = spec.buttons[i]
@@ -123,6 +127,7 @@ function ShowRelayTrustPopup(from, delta, cb)
             { label = "Trust & apply", fn = function() cb("trust") end },
             { label = "Apply once", fn = function() cb("once") end },
             { label = "Reject", fn = function() cb("reject") end },
+            { label = "Never ask about this character", fn = function() cb("block") end },
         },
     })
 end
@@ -327,7 +332,7 @@ end
 ---------------------------------------------------------------------
 -- Guild sync options
 ---------------------------------------------------------------------
-local opt = MakeWindow("OnlyFlasksGuildOptions", 440, 560, "OnlyFlasks guild sync")
+local opt = MakeWindow("OnlyFlasksGuildOptions", 440, 680, "OnlyFlasks guild sync")
 opt:SetPoint("CENTER", UIParent, "CENTER", 60, 0)
 
 local function OptHeader(text, y)
@@ -418,34 +423,59 @@ OptHeader("Relay", -286)
 OptCheck("Relay for this character", -310,
     function() return CHAR_DB.relay end, function(v) CHAR_DB.relay = v end,
     "Officers write counts sent by trusted alts. Alts send their counts to an online officer.")
-local trustedTitle = opt:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-trustedTitle:SetPoint("TOPLEFT", 20, -358); trustedTitle:SetText("Trusted characters |cff9a9a9a(shared by this account)|r")
-local listBg = CreateFrame("Frame", nil, opt)
-listBg:SetPoint("TOPLEFT", 16, -374); listBg:SetSize(408, 120)
-listBg:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
-listBg:SetBackdropColor(0.07, 0.07, 0.07, 1); listBg:SetBackdropBorderColor(0.29, 0.27, 0.24, 1)
-local trustRows = {}
-for i = 1, 5 do
-    local r = CreateFrame("Frame", nil, listBg)
-    r:SetSize(400, 22); r:SetPoint("TOPLEFT", 4, -2 - (i - 1) * 23)
-    r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    r.name:SetPoint("LEFT", 6, 0)
-    r.remove = CreateFrame("Button", nil, r, "UIPanelButtonTemplate")
-    r.remove:SetSize(70, 18); r.remove:SetPoint("RIGHT", -2, 0); r.remove:SetText("Remove")
-    trustRows[i] = r
+-- A list of character names with a per-row button, and an add box under it
+local function NameList(title, y, rowCount, emptyText, rowButton, onRow, addLabel, onAdd, boxName)
+    local l = {}
+    local head = opt:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    head:SetPoint("TOPLEFT", 20, y); head:SetText(title)
+    local bg = CreateFrame("Frame", nil, opt)
+    bg:SetPoint("TOPLEFT", 16, y - 16); bg:SetSize(408, rowCount * 23 + 5)
+    bg:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+    bg:SetBackdropColor(0.07, 0.07, 0.07, 1); bg:SetBackdropBorderColor(0.29, 0.27, 0.24, 1)
+    l.rows = {}
+    for i = 1, rowCount do
+        local r = CreateFrame("Frame", nil, bg)
+        r:SetSize(400, 22); r:SetPoint("TOPLEFT", 4, -2 - (i - 1) * 23)
+        r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        r.name:SetPoint("LEFT", 6, 0)
+        r.button = CreateFrame("Button", nil, r, "UIPanelButtonTemplate")
+        r.button:SetSize(70, 18); r.button:SetPoint("RIGHT", -2, 0); r.button:SetText(rowButton)
+        l.rows[i] = r
+    end
+    l.empty = bg:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+    l.empty:SetPoint("TOPLEFT", 8, -8); l.empty:SetText(emptyText)
+    l.more = bg:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    l.more:SetPoint("BOTTOMRIGHT", -6, 4)
+    local boxY = y - 16 - (rowCount * 23 + 5) - 8
+    local box = Box(boxName, opt, 300)
+    box:SetPoint("TOPLEFT", 22, boxY)
+    local function Add()
+        local n = box:GetText()
+        if n and n ~= "" then onAdd(n); box:SetText(""); box:ClearFocus(); RefreshGuildOptions() end
+    end
+    box:SetScript("OnEnterPressed", Add)
+    OptButton(addLabel, 344, boxY, 80, Add)
+    l.Fill = function(names, moreHint)
+        for i, r in ipairs(l.rows) do
+            local n = names[i]
+            if n then
+                r.name:SetText(n)
+                r.button:SetScript("OnClick", function() onRow(n); RefreshGuildOptions() end)
+                r:Show()
+            else
+                r:Hide()
+            end
+        end
+        if #names == 0 then l.empty:Show() else l.empty:Hide() end
+        l.more:SetText(#names > #l.rows and ("+" .. (#names - #l.rows) .. " more (" .. moreHint .. ")") or "")
+    end
+    return l
 end
-local trustEmpty = listBg:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-trustEmpty:SetPoint("TOPLEFT", 8, -8); trustEmpty:SetText("No trusted characters yet.")
-local trustMore = listBg:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-trustMore:SetPoint("BOTTOMRIGHT", -6, 4)
-local addBox = Box("OnlyFlasksGuildTrustAdd", opt, 300)
-addBox:SetPoint("TOPLEFT", 22, -504)
-local function AddTrusted()
-    local n = addBox:GetText()
-    if n and n ~= "" then RelayTrust(n); addBox:SetText(""); addBox:ClearFocus(); RefreshGuildOptions() end
-end
-addBox:SetScript("OnEnterPressed", AddTrusted)
-OptButton("Add", 344, -504, 80, AddTrusted)
+
+local trustList = NameList("Trusted characters |cff9a9a9a(shared by this account)|r", -358, 5,
+    "No trusted characters yet.", "Remove", RelayUntrust, "Add", RelayTrust, "OnlyFlasksGuildTrustAdd")
+local blockList = NameList("Blocked characters |cff9a9a9a(never asked about, shared by this account)|r", -536, 3,
+    "No blocked characters.", "Unblock", RelayUnblock, "Block", RelayBlock, "OnlyFlasksGuildBlockAdd")
 
 function RefreshGuildOptions()
     if not CHAR_DB or not opt:IsShown() then return end
@@ -457,19 +487,8 @@ function RefreshGuildOptions()
     hourBtn:SetText(string.format("%02d:00", g.fallbackHour or 0))
     if not cdBox.editing then cdBox:SetText(tostring(DB.syncCooldown or 120)) end
     backupText:SetText(#g.backups .. " saved copies of Guild Information")
-    local names = RelayTrustedNames()
-    for i, r in ipairs(trustRows) do
-        local n = names[i]
-        if n then
-            r.name:SetText(n)
-            r.remove:SetScript("OnClick", function() RelayUntrust(n); RefreshGuildOptions() end)
-            r:Show()
-        else
-            r:Hide()
-        end
-    end
-    if #names == 0 then trustEmpty:Show() else trustEmpty:Hide() end
-    trustMore:SetText(#names > #trustRows and ("+" .. (#names - #trustRows) .. " more (/of relay list)") or "")
+    trustList.Fill(RelayTrustedNames(), "/of relay list")
+    blockList.Fill(RelayBlockedNames(), "/of relay blocked")
     if RefreshStats then RefreshStats() end
 end
 opt:SetScript("OnShow", function() RefreshGuildOptions() end)
@@ -550,13 +569,20 @@ function RelaySlash(rest)
     elseif sub == "list" then
         local names = RelayTrustedNames()
         Print("Trusted relay characters: " .. (#names > 0 and table.concat(names, ", ") or "none"))
+    elseif sub == "block" then
+        RelayBlock(arg)
+    elseif sub == "unblock" then
+        RelayUnblock(arg)
+    elseif sub == "blocked" then
+        local names = RelayBlockedNames()
+        Print("Blocked relay characters: " .. (#names > 0 and table.concat(names, ", ") or "none"))
     elseif sub == "send" then
         RelayTick(true)
     elseif sub == "" or sub == "status" then
         Print("Relay for " .. UnitName("player") .. ": " .. (CHAR_DB.relay and "ON" or "OFF") .. " (" .. GuildRole() .. ")")
         if GuildRole() == "relay" then for _, l in ipairs(RelayStatusLines()) do Print(l) end end
     else
-        Print("/of relay [status|on|off|send|trust <name>|untrust <name>|list]")
+        Print("/of relay [status|on|off|send|trust <name>|untrust <name>|list|block <name>|unblock <name>|blocked]")
     end
     if RefreshGuildOptions then RefreshGuildOptions() end
     if RefreshStats then RefreshStats() end
