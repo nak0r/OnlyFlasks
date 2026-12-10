@@ -21,6 +21,7 @@ All notable changes to OnlyFlasks are listed here, newest first. The format foll
 - Log entries now record the giving character, their guild and whether the trade counted toward the guild.
 
 ### Fixed
+- **Guild Information that reads as empty is never written over** when this guild had text before (a backup or an earlier record): every write, including the import, **Sync now** and Restore, waits until the text has loaded or has stayed empty for a minute. An empty read in that window no longer raises the "record is missing" popup. Writes before Guild Information has loaded at all are refused even when started by hand.
 - A write that took longer than 2 minutes to show up in Guild Information was queued again, and if it then showed up, the next write counted those flasks twice. The wait is now 10 minutes, and a write that shows up after that has its flasks taken back out of the queue.
 - With Guild Information too full, a writer retried every few seconds and printed "Not enough room" each time. It now warns once and waits until the guild text changes (**Sync now** still tries and reports).
 - Guild Sync options: the line under **Bound guild** now matches the state ("Statistics count towards this guild…" only while one is bound), the rows below it have a little more room, and the guild record section no longer repeats the **Bind to <guild>** button.

@@ -422,6 +422,21 @@ end
 ---------------------------------------------------------------------
 -- Backups
 ---------------------------------------------------------------------
+-- Guild Information reads as empty although this guild had text before (a backup or our own record):
+-- treat it as not loaded yet until it has stayed empty for a minute over several roster updates
+function EmptyLooksUnloaded()
+    if not GetGuildInfoText or (GetGuildInfoText() or "") ~= "" then return false end
+    local g = G()
+    local hadText = g.last ~= nil
+    local cur = CurrentGuild()
+    for _, b in ipairs(g.backups or {}) do
+        if (b.text or "") ~= "" and cur and b.guild and b.guild:lower() == cur:lower() then hadText = true; break end
+    end
+    if not hadText then return false end
+    local settled = GS.emptySince and GetTime() - GS.emptySince >= 60 and GS.rosterUpdates >= 3
+    return not settled
+end
+
 local function Backup(text, trigger)
     local b = G().backups
     table.insert(b, 1, { t = time(), stamp = date("%Y-%m-%d %H:%M:%S"), guild = CurrentGuild(),
@@ -551,6 +566,7 @@ function ReadGuildInfo(source)
         return nil
     end
     local text = GetGuildInfoText() or ""
+    if text == "" then GS.emptySince = GS.emptySince or GetTime() else GS.emptySince = nil end
     if text == "" and GS.rosterUpdates < 2 then
         Dbg(L_TRACE, "GSYNC", "Guild Information still empty after %d roster update(s); waiting", GS.rosterUpdates)
         return nil
@@ -585,7 +601,8 @@ function ReadGuildInfo(source)
     if g.inflight then
         -- our own write has not shown up yet: what we read is the text from before it
     elseif not parsed then
-        if g.last then conflict = { kind = "missing" } end
+        -- an empty text that may simply not have loaded yet is not a missing record
+        if g.last and not EmptyLooksUnloaded() then conflict = { kind = "missing" } end
     elseif g.last and not parsed.legacy then
         if parsed.S < g.last.S then
             conflict = { kind = "older", block = parsed }
@@ -674,7 +691,11 @@ function WriteGuildInfo(trigger, opts)
         Dbg(L_TRACE, "GSYNC", "write skipped: role %s", GuildRole())
         return false, "This character can't write to Guild Information."
     end
-    if not GS.infoLoaded and not opts.force then return false, "Guild Information has not loaded yet." end
+    -- never write before Guild Information has loaded, not even by hand: the write replaces the whole text
+    if not GS.infoLoaded then return false, "Guild Information has not loaded yet. Try again in a few seconds." end
+    if EmptyLooksUnloaded() then
+        return false, "Guild Information reads as empty, but it had text before. Waiting to be sure it has loaded: click Refresh, or try again in a minute."
+    end
     if GS.conflict and not opts.resolve then
         return false, "Guild sync is paused until the guild record problem is answered."
     end
@@ -1063,7 +1084,7 @@ ev:SetScript("OnEvent", Safe("GuildSyncEvent", function(_, event, a1)
     elseif event == "UPDATE_INSTANCE_INFO" then
         DetectResetFromLockouts()
     elseif event == "PLAYER_GUILD_UPDATE" then
-        GS.infoLoaded, GS.rosterUpdates, GS.view = false, 0, nil
+        GS.infoLoaded, GS.rosterUpdates, GS.view, GS.emptySince = false, 0, nil, nil
         if GuildRoster then GuildRoster() end
         -- left or joined a guild: settle for a moment, then check whether this character still writes
         After(2, Safe("guildChanged", function() ForgetEditorIfGone("guild-update") end))
