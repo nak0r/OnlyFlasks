@@ -138,18 +138,21 @@ local function WaitingText(g)
     return waiting .. " unwritten flask(s) for <" .. g.bound .. "> will be set aside. "
 end
 
--- Only this character's guild can be bound; asks before binding or changing the bound guild
-function AskBindGuild()
+-- name: a typed guild name, or nil for this character's guild
+function AskBindGuild(name)
     local g = ACCOUNT_DB.guild
-    local name = CurrentGuild()
-    if not name then Print("This character is not in a guild. Log in a character that is a member of the guild to bind it."); return end
+    name = NormalizeGuildName(name) or CurrentGuild()
+    if not name then Print("Type a guild name, or log in a character that is in the guild."); return end
     if g.bound and g.bound:lower() == name:lower() then Print("Guild sync is already bound to <" .. g.bound .. ">."); return end
+    local cur = CurrentGuild()
+    local note = (cur and cur:lower() == name:lower()) and "" or
+        ("This character is not in <" .. name .. ">; check the spelling. ")
     ShowChoice({
         text = g.bound and ("Bind guild sync to <" .. name .. "> instead of <" .. g.bound .. ">?")
             or ("Bind guild sync to <" .. name .. ">?"),
-        sub = (g.bound and WaitingText(g) or "") .. "Statistics count towards this guild for every character on this account. Guild mode stays as set on each character.",
+        sub = note .. (g.bound and WaitingText(g) or "") .. "Statistics count towards this guild for every character on this account. Guild mode stays as set on each character.",
         buttons = {
-            { label = "Bind", fn = function() BindGuild(); if RefreshGuildOptions then RefreshGuildOptions() end end },
+            { label = "Bind", fn = function() BindGuild(name); if RefreshGuildOptions then RefreshGuildOptions() end end },
             { label = "Cancel" },
         },
     })
@@ -348,75 +351,99 @@ function ShowImport()
 end
 
 ---------------------------------------------------------------------
--- Guild sync options
+-- Guild sync options: the Guild Sync tab of the options window, split into Sync and Relay pages
 ---------------------------------------------------------------------
-local opt = MakeWindow("OnlyFlasksGuildOptions", 440, 708, "OnlyFlasks guild sync")
-opt:SetPoint("CENTER", UIParent, "CENTER", 60, 0)
+local guildPane = OptionsPane("guild")
+local subPanes, subButtons = {}, {}
+local currentSub = "sync"
 
-local function OptHeader(text, y)
-    local h = opt:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    h:SetPoint("TOPLEFT", 16, y); h:SetText(text)
-    local line = opt:CreateTexture(nil, "ARTWORK")
-    line:SetHeight(1); line:SetPoint("TOPLEFT", 16, y - 16); line:SetPoint("TOPRIGHT", -16, y - 16)
-    line:SetTexture(1, 0.82, 0, 0.35)
+local function SelectGuildPage(id)
+    currentSub = id
+    for sid, p in pairs(subPanes) do
+        if sid == id then
+            p:Show(); subButtons[sid]:LockHighlight()
+        else
+            p:Hide(); subButtons[sid]:UnlockHighlight()
+        end
+    end
 end
+
+for i, s in ipairs({ { id = "sync", label = "Sync" }, { id = "relay", label = "Relay" } }) do
+    local b = CreateFrame("Button", nil, guildPane, "UIPanelButtonTemplate")
+    b:SetSize(70, 20); b:SetPoint("TOPLEFT", 16 + (i - 1) * 74, -4); b:SetText(s.label)
+    b:SetScript("OnClick", function() SelectGuildPage(s.id); RefreshGuildOptions() end)
+    subButtons[s.id] = b
+    local p = CreateFrame("Frame", nil, guildPane)
+    p:SetPoint("TOPLEFT", 0, -32)
+    p:SetPoint("BOTTOMRIGHT", 0, 0)
+    p:Hide()
+    subPanes[s.id] = p
+end
+local syncPage, relayPage = subPanes.sync, subPanes.relay
+
 local optChecks = {}
-local function OptCheck(label, y, get, set, sub)
+local function OptCheck(parent, label, y, get, set, sub)
     local name = "OnlyFlasksGuildOptCheck" .. (#optChecks + 1)
-    local cb = CreateFrame("CheckButton", name, opt, "UICheckButtonTemplate")
+    local cb = CreateFrame("CheckButton", name, parent, "UICheckButtonTemplate")
     cb:SetSize(24, 24); cb:SetPoint("TOPLEFT", 16, y)
     _G[name .. "Text"]:SetText(label)
     cb:SetScript("OnClick", function(self) set(self:GetChecked() and true or false); RefreshGuildOptions() end)
     cb.get = get
     if sub then
-        local s = opt:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        s:SetPoint("TOPLEFT", 44, y - 22); s:SetWidth(380); s:SetJustifyH("LEFT"); s:SetText(sub)
+        local s = parent:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        s:SetPoint("TOPLEFT", 44, y - 22); s:SetWidth(396); s:SetJustifyH("LEFT"); s:SetText(sub)
     end
     optChecks[#optChecks + 1] = cb
     return cb
 end
-local function OptLabel(text, y)
-    local l = opt:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+local function OptLabel(parent, text, y)
+    local l = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     l:SetPoint("TOPLEFT", 20, y); l:SetWidth(110); l:SetJustifyH("LEFT"); l:SetText(text)
-    local v = opt:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    v:SetPoint("TOPLEFT", 134, y); v:SetWidth(200); v:SetJustifyH("LEFT")
+    local v = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    v:SetPoint("TOPLEFT", 134, y); v:SetWidth(220); v:SetJustifyH("LEFT")
     return v
 end
-local function OptButton(label, x, y, w, fn)
-    local b = CreateFrame("Button", nil, opt, "UIPanelButtonTemplate")
+local function OptButton(parent, label, x, y, w, fn)
+    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     b:SetSize(w, 20); b:SetPoint("TOPLEFT", x, y); b:SetText(label); b:SetScript("OnClick", fn)
     return b
 end
 
-OptHeader("Guild sync", -38)
-local modeCheck = OptCheck("Guild mode for this character", -62,
+-- Sync page
+local modeCheck = OptCheck(syncPage, "Guild mode for this character", -4,
     function() return CHAR_DB.guildMode end, function(v) SetGuildMode(v) end,
     "Per character. Local statistics keep counting either way.")
-local boundText = OptLabel("Bound guild", -110)
-local unbindBtn = OptButton("Unbind", 344, -106, 80, function() AskUnbindGuild() end)
-local boundSub = opt:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-boundSub:SetPoint("TOPLEFT", 20, -124); boundSub:SetText("Statistics count towards this guild.")
-OptLabel("Change guild", -146)
--- binding is limited to this character's guild
-local bindBtn = OptButton("", 134, -142, 290, function() AskBindGuild() end)
-local resetText = OptLabel("Weekly reset", -174)
-resetText:SetWidth(290)
-OptLabel("Fallback", -202)
-local dayBtn = OptButton("", 134, -198, 100, function()
+local boundText = OptLabel(syncPage, "Bound guild", -52)
+local unbindBtn = OptButton(syncPage, "Unbind", 364, -48, 80, function() AskUnbindGuild() end)
+local boundSub = syncPage:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+boundSub:SetPoint("TOPLEFT", 20, -66); boundSub:SetText("Statistics count towards this guild.")
+local guildBox = Box("OnlyFlasksGuildBindName", syncPage, 330)
+guildBox:SetPoint("TOPLEFT", 22, -82)
+local function BindTyped()
+    local n = guildBox:GetText()
+    guildBox:ClearFocus()
+    if NormalizeGuildName(n) then AskBindGuild(n) else Print("Type a guild name to bind.") end
+end
+guildBox:SetScript("OnEnterPressed", BindTyped)
+OptButton(syncPage, "Bind", 364, -82, 80, BindTyped)
+local resetText = OptLabel(syncPage, "Weekly reset", -114)
+resetText:SetWidth(300)
+OptLabel(syncPage, "Fallback", -142)
+local dayBtn = OptButton(syncPage, "", 134, -138, 100, function()
     local g = ACCOUNT_DB.guild
     g.fallbackDay = (g.fallbackDay % 7) + 1
     RefreshGuildOptions()
 end)
-local hourBtn = OptButton("", 238, -198, 60, function()
+local hourBtn = OptButton(syncPage, "", 238, -138, 60, function()
     local g = ACCOUNT_DB.guild
     g.fallbackHour = (g.fallbackHour + 1) % 24
     RefreshGuildOptions()
 end)
-local fbSub = opt:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+local fbSub = syncPage:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 fbSub:SetPoint("LEFT", hourBtn, "RIGHT", 6, 0); fbSub:SetText("server time")
-OptLabel("Sync cooldown", -230)
-local cdBox = Box("OnlyFlasksGuildCooldown", opt, 50, true)
-cdBox:SetPoint("TOPLEFT", 140, -225)
+OptLabel(syncPage, "Sync cooldown", -170)
+local cdBox = Box("OnlyFlasksGuildCooldown", syncPage, 50, true)
+cdBox:SetPoint("TOPLEFT", 140, -165)
 cdBox:SetScript("OnEnterPressed", function(self)
     DB.syncCooldown = math.max(0, tonumber(self:GetText()) or 120)
     self:ClearFocus(); RefreshGuildOptions()
@@ -426,12 +453,12 @@ cdBox:SetScript("OnEditFocusLost", function(self)
     self.editing = false
     DB.syncCooldown = math.max(0, tonumber(self:GetText()) or 120); RefreshGuildOptions()
 end)
-local cdSub = opt:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+local cdSub = syncPage:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 cdSub:SetPoint("LEFT", cdBox, "RIGHT", 8, 0); cdSub:SetText("seconds")
-OptCheck("Print a chat line when Guild Information is written", -250,
+OptCheck(syncPage, "Print a chat line when Guild Information is written", -190,
     function() return DB.reportGuildSync end, function(v) DB.reportGuildSync = v end)
-local backupText = OptLabel("Backups", -282)
-OptButton("View", 344, -278, 80, function()
+local backupText = OptLabel(syncPage, "Backups", -222)
+OptButton(syncPage, "View", 364, -218, 80, function()
     local b = ACCOUNT_DB.guild.backups
     if #b == 0 then Print("No Guild Information backups yet."); return end
     Print("Guild Information backups (newest first; /of sync backup <n> prints one):")
@@ -440,23 +467,24 @@ OptButton("View", 344, -278, 80, function()
     end
 end)
 
-OptHeader("Relay", -314)
-OptCheck("Relay for this character", -338,
+-- Relay page
+OptCheck(relayPage, "Relay for this character", -4,
     function() return CHAR_DB.relay end, function(v) CHAR_DB.relay = v end,
     "Officers write counts sent by trusted alts. Alts send their counts to an online officer.")
 -- A list of character names with a per-row button, and an add box under it
-local function NameList(title, y, rowCount, emptyText, rowButton, onRow, addLabel, onAdd, boxName)
+local function NameList(parent, title, y, rowCount, emptyText, rowButton, onRow, addLabel, onAdd, boxName)
     local l = {}
-    local head = opt:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    local head = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     head:SetPoint("TOPLEFT", 20, y); head:SetText(title)
-    local bg = CreateFrame("Frame", nil, opt)
-    bg:SetPoint("TOPLEFT", 16, y - 16); bg:SetSize(408, rowCount * 23 + 5)
+    local listH = rowCount * 23 + 6
+    local bg = CreateFrame("Frame", nil, parent)
+    bg:SetPoint("TOPLEFT", 16, y - 16); bg:SetSize(428, listH)
     bg:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
     bg:SetBackdropColor(0.07, 0.07, 0.07, 1); bg:SetBackdropBorderColor(0.29, 0.27, 0.24, 1)
     l.rows = {}
     for i = 1, rowCount do
         local r = CreateFrame("Frame", nil, bg)
-        r:SetSize(400, 22); r:SetPoint("TOPLEFT", 4, -30 - (i - 1) * 23)
+        r:SetSize(420, 22); r:SetPoint("TOPLEFT", 4, -3 - (i - 1) * 23)
         r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         r.name:SetPoint("LEFT", 6, 0)
         r.button = CreateFrame("Button", nil, r, "UIPanelButtonTemplate")
@@ -464,18 +492,18 @@ local function NameList(title, y, rowCount, emptyText, rowButton, onRow, addLabe
         l.rows[i] = r
     end
     l.empty = bg:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-    l.empty:SetPoint("TOPLEFT", 8, -36); l.empty:SetText(emptyText)
+    l.empty:SetPoint("TOPLEFT", 8, -8); l.empty:SetText(emptyText)
     l.more = bg:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    l.more:SetPoint("BOTTOMRIGHT", -6, 4)
-    local boxY = y - 16 - (rowCount * 23 + 5) - 8
-    local box = Box(boxName, opt, 300)
+    l.more:SetPoint("BOTTOMRIGHT", -80, 6)
+    local boxY = y - 16 - listH - 8
+    local box = Box(boxName, parent, 330)
     box:SetPoint("TOPLEFT", 22, boxY)
     local function Add()
         local n = box:GetText()
         if n and n ~= "" then onAdd(n); box:SetText(""); box:ClearFocus(); RefreshGuildOptions() end
     end
     box:SetScript("OnEnterPressed", Add)
-    OptButton(addLabel, 344, boxY, 80, Add)
+    OptButton(parent, addLabel, 364, boxY, 80, Add)
     l.Fill = function(names, moreHint)
         for i, r in ipairs(l.rows) do
             local n = names[i]
@@ -493,24 +521,20 @@ local function NameList(title, y, rowCount, emptyText, rowButton, onRow, addLabe
     return l
 end
 
-local trustList = NameList("Trusted characters |cff9a9a9a(shared by this account)|r", -386, 5,
+local trustList = NameList(relayPage, "Trusted characters |cff9a9a9a(shared by this account)|r", -60, 4,
     "No trusted characters yet.", "Remove", RelayUntrust, "Add", RelayTrust, "OnlyFlasksGuildTrustAdd")
-local blockList = NameList("Blocked characters |cff9a9a9a(never asked about, shared by this account)|r", -564, 3,
+local blockList = NameList(relayPage, "Blocked characters |cff9a9a9a(never asked about, shared by this account)|r", -214, 2,
     "No blocked characters.", "Unblock", RelayUnblock, "Block", RelayBlock, "OnlyFlasksGuildBlockAdd")
 
 function RefreshGuildOptions()
-    if not CHAR_DB or not opt:IsShown() then return end
+    if not CHAR_DB or not guildPane:IsVisible() then return end
     local g = ACCOUNT_DB.guild
     for _, cb in ipairs(optChecks) do cb:SetChecked(cb.get() and true or false) end
     boundText:SetText(g.bound and ("<" .. g.bound .. ">") or "|cff9a9a9anot bound|r")
     if g.bound then unbindBtn:Enable() else unbindBtn:Disable() end
-    local cur = CurrentGuild()
-    if not cur then
-        bindBtn:SetText("Not in a guild on this character"); bindBtn:Disable()
-    elseif g.bound and g.bound:lower() == cur:lower() then
-        bindBtn:SetText("Bound to this character's guild"); bindBtn:Disable()
-    else
-        bindBtn:SetText("Bind to <" .. cur .. ">"); bindBtn:Enable()
+    if not guildBox.filled then
+        guildBox:SetText(CurrentGuild() or "")   -- this character's guild, ready to bind; type another name to change it
+        guildBox.filled = true
     end
     resetText:SetText(DescribeReset())
     dayBtn:SetText(WEEKDAYS[g.fallbackDay] or "?")
@@ -521,10 +545,17 @@ function RefreshGuildOptions()
     blockList.Fill(RelayBlockedNames(), "/of relay blocked")
     if RefreshStats then RefreshStats() end
 end
-opt:SetScript("OnShow", function() RefreshGuildOptions() end)
+SelectGuildPage("sync")
+guildPane:SetScript("OnShow", function()
+    guildBox.filled = nil
+    SelectGuildPage(currentSub)
+    RefreshGuildOptions()
+end)
 
-function ShowGuildOptions(force)
-    if opt:IsShown() and not force then opt:Hide() else opt:Show() end
+-- Opens the options window on the Guild Sync tab (page: optional "sync" or "relay")
+function ShowGuildOptions(force, page)
+    if page and subPanes[page] then SelectGuildPage(page) end
+    ShowOptions(force, "guild")
 end
 
 ---------------------------------------------------------------------
@@ -549,7 +580,7 @@ function GuildSlash(rest)
             if p then Print("Guild Information: " .. BuildBlock(p)) else Print("No OnlyFlasks record found in Guild Information.") end
         end))
     elseif sub == "bind" then
-        AskBindGuild()
+        AskBindGuild(arg ~= "" and arg or nil)
     elseif sub == "unbind" then
         AskUnbindGuild()
     elseif sub == "import" or sub == "start" then
@@ -582,7 +613,7 @@ function GuildSlash(rest)
         Print(string.format("Backup #%d from %s by %s:", n, e.stamp, tostring(e.by)))
         for line in ((e.text or "") .. "\n"):gmatch("(.-)\n") do Print("  " .. line) end
     else
-        Print("/of sync [status|on|off|now|read|bind|unbind|import|options|cooldown <s>|reset <day> [hour]|backup [n]]  (bind = this character's guild)")
+        Print("/of sync [status|on|off|now|read|bind [guild name]|unbind|import|options|cooldown <s>|reset <day> [hour]|backup [n]]")
     end
     if RefreshGuildOptions then RefreshGuildOptions() end
     if RefreshStats then RefreshStats() end

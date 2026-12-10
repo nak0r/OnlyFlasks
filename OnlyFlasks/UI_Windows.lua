@@ -970,30 +970,75 @@ do
     end
 end
 
--- options window
--- shared, set further down: ShowOptions
+-- options window: one fixed-size window with a tab per section
+-- (Trading, Appearance, Debug, Data, Guild Sync). UI_Guild.lua fills the Guild Sync tab.
+-- shared, set further down: ShowOptions, OptionsPane, SelectOptionsTab
 do
     local VERSION = GetAddOnMetadata(ADDON, "Version") or "?"
-    local optionsFrame = MakeWindow("OnlyFlasksOptions", 400, 724, "OnlyFlasks Options  v" .. VERSION)
+    local WIN_W, WIN_H = 460, 440
+    local PANE_TOP = 68          -- panes start under the title and the tab row
+    local optionsFrame = MakeWindow("OnlyFlasksOptions", WIN_W, WIN_H, "OnlyFlasks Options  v" .. VERSION)
     optionsFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
 
-    local function Header(text, y)
-        local h = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        h:SetPoint("TOP", 0, y)
-        h:SetWidth(360)
-        h:SetJustifyH("CENTER")
-        h:SetText(text)
-        return h
+    ---------------------------------------------------------------------
+    -- Tabs
+    ---------------------------------------------------------------------
+    local TABS = {
+        { id = "trading",    label = "Trading",    w = 76 },
+        { id = "appearance", label = "Appearance", w = 92 },
+        { id = "debug",      label = "Debug",      w = 64 },
+        { id = "data",       label = "Data",       w = 56 },
+        { id = "guild",      label = "Guild Sync", w = 92 },
+    }
+    local panes, tabButtons = {}, {}
+    local current, restored = "trading", false
+
+    local tabLine = optionsFrame:CreateTexture(nil, "ARTWORK")
+    tabLine:SetHeight(1)
+    tabLine:SetPoint("TOPLEFT", 16, -60); tabLine:SetPoint("TOPRIGHT", -16, -60)
+    tabLine:SetTexture(1, 0.82, 0, 0.5)
+
+    local tabX = 16
+    for _, t in ipairs(TABS) do
+        local b = CreateFrame("Button", nil, optionsFrame, "UIPanelButtonTemplate")
+        b:SetSize(t.w, 20); b:SetPoint("TOPLEFT", tabX, -36); b:SetText(t.label)
+        b:SetScript("OnClick", function() SelectOptionsTab(t.id) end)
+        tabButtons[t.id] = b
+        tabX = tabX + t.w + 4
+        local p = CreateFrame("Frame", nil, optionsFrame)
+        p:SetPoint("TOPLEFT", 0, -PANE_TOP)
+        p:SetPoint("BOTTOMRIGHT", 0, 0)
+        p:Hide()
+        panes[t.id] = p
     end
 
+    -- The frame for one tab, so other files can build into it
+    OptionsPane = function(id) return panes[id] end
+
+    SelectOptionsTab = function(id)
+        if not panes[id] then id = "trading" end
+        current, restored = id, true
+        if DB then DB.optionsTab = id end
+        for tid, p in pairs(panes) do
+            if tid == id then
+                p:Show(); tabButtons[tid]:LockHighlight()
+            else
+                p:Hide(); tabButtons[tid]:UnlockHighlight()
+            end
+        end
+    end
+
+    ---------------------------------------------------------------------
+    -- Widgets (all positions are relative to the tab's pane)
+    ---------------------------------------------------------------------
     local checks = {}
     -- tip = optional { title, line, ... } shown when hovering the box or its label
-    local function AddCheck(label, y, get, set, tip)
+    local function AddCheck(parent, label, y, get, set, tip)
         local name = "OnlyFlasksOptCheck" .. (#checks + 1)
-        local cb = CreateFrame("CheckButton", name, optionsFrame, "UICheckButtonTemplate")
+        local cb = CreateFrame("CheckButton", name, parent, "UICheckButtonTemplate")
         cb:SetSize(24, 24); cb:SetPoint("TOPLEFT", 16, y)
         local txt = _G[name .. "Text"]
-        txt:SetText(label); txt:SetWidth(332); txt:SetJustifyH("LEFT")
+        txt:SetText(label); txt:SetWidth(380); txt:SetJustifyH("LEFT")
         if tip then
             cb:SetHitRectInsets(0, -300, 0, 0)   -- the label is part of the hover (and click) area
             cb:SetScript("OnEnter", function(self)
@@ -1012,55 +1057,59 @@ do
         end)
         cb.get = get
         checks[#checks + 1] = cb
+        return cb
     end
 
-    local function ActionButton(label, x, y, fn, w)
-        local b = CreateFrame("Button", nil, optionsFrame, "UIPanelButtonTemplate")
+    local function ActionButton(parent, label, x, y, fn, w)
+        local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
         b:SetSize(w or 175, 24); b:SetPoint("TOPLEFT", x, y); b:SetText(label)
         b:SetScript("OnClick", fn)
         return b
     end
 
-    local tradingHeader = Header("Trading", -40)
-    local tradingHover = CreateFrame("Frame", nil, optionsFrame)
-    tradingHover:SetPoint("TOP", tradingHeader, "TOP", 0, 2)
-    tradingHover:SetPoint("BOTTOM", tradingHeader, "BOTTOM", 0, -2)
-    tradingHover:SetWidth(140)
-    tradingHover:EnableMouse(true)
-    tradingHover:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Raid Trading", 1, 0.82, 0)
-        GameTooltip:AddLine("Raid mode enables the trade panel and stats; party is treated as ungrouped. Completed flask trades are recorded (unless turned off below), while stats only count in a raid.", 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
-    tradingHover:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    local function Note(parent, text, y)
+        local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        fs:SetPoint("TOPLEFT", 20, y); fs:SetWidth(420)
+        fs:SetJustifyH("LEFT"); fs:SetText(text)
+        return fs
+    end
 
-    AddCheck("Record completed flask transactions", -68,
+    ---------------------------------------------------------------------
+    -- Trading
+    ---------------------------------------------------------------------
+    local P = panes.trading
+    AddCheck(P, "Record completed flask transactions", -4,
         function() return DB.recordTrades end, function(v) DB.recordTrades = v end, {
             "Record completed flask transactions",
             "On: every completed trade that gives or returns flasks is added to the record and the statistics.",
             "Off: nothing is recorded or counted. The trade panel and auto-place still work.",
             "To skip one trade only, use \"Do not record this transaction\" in the trade panel.",
         })
-    AddCheck("Set raider groups from trinket hints and flasks given", -94,
+    AddCheck(P, "Set raider groups from trinket hints and flasks given", -30,
         function() return DB.autoGroup end, function(v) DB.autoGroup = v end)
-    AddCheck("Merge partial flask stacks automatically", -120,
+    AddCheck(P, "Merge partial flask stacks automatically", -56,
         function() return DB.autoCombine end, function(v) DB.autoCombine = v end)
-    ActionButton("Merge now", 304, -120, function() ConsolidateAll(); Print("Merging partial flask stacks in your bags.") end, 80)
-    AddCheck("Remember trinket choices from completed trades", -146,
+    ActionButton(P, "Merge now", 364, -56, function() ConsolidateAll(); Print("Merging partial flask stacks in your bags.") end, 80)
+    AddCheck(P, "Remember trinket choices from completed trades", -82,
         function() return DB.learn end, function(v) DB.learn = v end)
-    AddCheck("Ask to reset flask record when joining a raid", -172,
+    AddCheck(P, "Ask to reset flask record when joining a raid", -108,
         function() return DB.askResetOnGroup end, function(v) DB.askResetOnGroup = v end)
-    AddCheck("Whisper raiders whose first trade item is not a trinket", -198,
+    AddCheck(P, "Whisper raiders whose first trade item is not a trinket", -134,
         function() return DB.whisperNoTrinket end, function(v) DB.whisperNoTrinket = v end)
-    AddCheck("Automatically place detected flask into trade window", -224,
+    AddCheck(P, "Automatically place detected flask into trade window", -160,
         function() return DB.autoPlace end, function(v) DB.autoPlace = v; UpdatePanel() end)
-
-    AddCheck("Prefix report lines with 'OnlyFlasks: '", -250,
+    AddCheck(P, "Prefix report lines with 'OnlyFlasks: '", -186,
         function() return DB.reportPrefix end, function(v) DB.reportPrefix = v end)
+    Note(P, "Raid mode enables the trade panel and statistics; a party is treated as ungrouped. " ..
+        "Hover an option for details.", -222)
 
-    Header("Appearance", -282)
-    local borderStyleButton = ActionButton("Border style: Original", 50, -302, function()
+    ---------------------------------------------------------------------
+    -- Appearance
+    ---------------------------------------------------------------------
+    P = panes.appearance
+    local borderLabel = P:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    borderLabel:SetPoint("TOPLEFT", 20, -12); borderLabel:SetText("Border style")
+    local borderStyleButton = ActionButton(P, "Original", 130, -6, function()
         local cur = (DB and DB.borderStyle) or "original"
         local nextStyle = BORDER.STYLES[1]
         for i, s in ipairs(BORDER.STYLES) do
@@ -1070,24 +1119,32 @@ do
         Dbg(L_INFO, "CFG", "borderStyle set to %s", nextStyle)
         ApplyBorderStyle()
         RefreshOptions()
-    end, 300)
-    MakeOpacitySlider(optionsFrame, "OnlyFlasksOpacitySliderOpt", 80, -350, 240)
+    end, 220)
+    MakeOpacitySlider(P, "OnlyFlasksOpacitySliderOpt", 80, -66, 300)
+    Note(P, "Both apply to every OnlyFlasks window. Also /of border and /of opacity <20-100>.", -120)
 
-    Header("Debug", -398)
-    AddCheck("Debug logging (errors are always recorded)", -416,
+    ---------------------------------------------------------------------
+    -- Debug
+    ---------------------------------------------------------------------
+    P = panes.debug
+    AddCheck(P, "Debug logging (errors are always recorded)", -4,
         function() return DB.dbg.on end, function(v) DB.dbg.on = v end)
-    AddCheck("Print log lines to the chat frame", -442,
+    AddCheck(P, "Print log lines to the chat frame", -30,
         function() return DB.dbg.echo end, function(v) DB.dbg.echo = v end)
-    local lvlOpt = ActionButton("", 20, -472, function()
+    local lvlOpt = ActionButton(P, "", 16, -66, function()
         DB.dbg.level = (DB.dbg.level % 3) + 1
         RefreshOptions(); RefreshDebug()
-    end, 175)
-    ActionButton("Open debug log", 205, -472, function() ShowDebug(true) end, 175)
-    local testBtn = ActionButton("", 20, -500, function()
+    end, 212)
+    ActionButton(P, "Open debug log", 232, -66, function() ShowDebug(true) end, 212)
+    local testBtn = ActionButton(P, "", 16, -96, function()
         if testData then ClearTestRoster() else LoadTestRoster() end
-    end, 175)
+    end, 212)
+    Note(P, "Test mode loads 25 fake raiders in memory only. Use Self when reporting them.", -132)
 
-    Header("Data", -538)
+    ---------------------------------------------------------------------
+    -- Data
+    ---------------------------------------------------------------------
+    P = panes.data
     StaticPopupDialogs["ONLYFLASKS_CLEAR_ROLES"] = {
         text = "Clear all saved group overrides? Groups will come from Main Tank/Main Assist and class defaults again.",
         button1 = YES, button2 = NO, timeout = 0, whileDead = 1, hideOnEscape = 1,
@@ -1103,39 +1160,53 @@ do
             RefreshOptions()
         end,
     }
-    ActionButton("Show group overrides", 20, -570, function() ShowOverrides() end, 175)
-    ActionButton("Clear group overrides", 205, -570, function() StaticPopup_Show("ONLYFLASKS_CLEAR_ROLES") end, 175)
-    ActionButton("Show trinket mappings", 20, -614, function() ShowTrinkets() end, 175)
-    ActionButton("Clear trinket mappings", 205, -614, function() StaticPopup_Show("ONLYFLASKS_CLEAR_TRINKETS") end, 175)
-    ActionButton("Reset statistics", 20, -646, function() StaticPopup_Show("ONLYFLASKS_RESET_STATS") end, 175)
-    ActionButton("Reset record", 205, -646, function() StaticPopup_Show("ONLYFLASKS_RESET") end, 175)
-    ActionButton("Clear whisper records", 20, -674, function() ClearWhispered() end, 175)
-    ActionButton("Guild sync options", 205, -674, function() ShowGuildOptions(true) end, 175)
-
-    local function CountText(x, y)
-        local fs = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        fs:SetPoint("TOPLEFT", x, y); fs:SetWidth(175); fs:SetJustifyH("CENTER")
+    local function CountLabel(y)
+        local fs = P:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        fs:SetPoint("TOPLEFT", 20, y); fs:SetWidth(220); fs:SetJustifyH("LEFT")
         return fs
     end
-    optionsFrame.overrideCount = CountText(20, -556)
-    optionsFrame.trinketCount = CountText(20, -600)
+    local overrideCount = CountLabel(-11)
+    ActionButton(P, "Show", 254, -6, function() ShowOverrides() end, 92)
+    ActionButton(P, "Clear", 350, -6, function() StaticPopup_Show("ONLYFLASKS_CLEAR_ROLES") end, 92)
+    local trinketCount = CountLabel(-41)
+    ActionButton(P, "Show", 254, -36, function() ShowTrinkets() end, 92)
+    ActionButton(P, "Clear", 350, -36, function() StaticPopup_Show("ONLYFLASKS_CLEAR_TRINKETS") end, 92)
+    local divider = P:CreateTexture(nil, "ARTWORK")
+    divider:SetHeight(1); divider:SetPoint("TOPLEFT", 16, -72); divider:SetPoint("TOPRIGHT", -16, -72)
+    divider:SetTexture(1, 0.82, 0, 0.35)
+    ActionButton(P, "Reset record", 16, -84, function() StaticPopup_Show("ONLYFLASKS_RESET") end, 212)
+    ActionButton(P, "Reset statistics", 232, -84, function() StaticPopup_Show("ONLYFLASKS_RESET_STATS") end, 212)
+    ActionButton(P, "Clear whisper records", 16, -114, function() ClearWhispered() end, 212)
+    Note(P, "Reset record archives the old record (the last 10 are kept). Statistics stay until you reset them here.", -150)
 
+    ---------------------------------------------------------------------
+    -- Refresh and show
+    ---------------------------------------------------------------------
     RefreshOptions = function()
         if not DB or not optionsFrame:IsShown() then return end
         for _, cb in ipairs(checks) do cb:SetChecked(cb.get() and true or false) end
-        borderStyleButton:SetText("Border style: " .. (BORDER.LABEL[DB.borderStyle] or BORDER.LABEL.original))
+        borderStyleButton:SetText(BORDER.LABEL[DB.borderStyle] or BORDER.LABEL.original)
         lvlOpt:SetText("Debug level: " .. LEVEL_WORD[DB.dbg.level])
-        optionsFrame.overrideCount:SetText("Saved group overrides: " .. Len(DB.roles))
-        optionsFrame.trinketCount:SetText("Saved trinket mappings: " .. Len(DB.trinkets))
+        overrideCount:SetText("Group overrides: |cffffd200" .. Len(DB.roles) .. "|r")
+        trinketCount:SetText("Trinket mappings: |cffffd200" .. Len(DB.trinkets) .. "|r")
         testBtn:SetText("Test mode: " .. (testData and "On" or "Off"))
     end
     optionsFrame:SetScript("OnShow", function()
         SetOpacity(DB.opacity or 1)
+        -- the first time the window opens, go back to the tab that was open last session
+        SelectOptionsTab(restored and current or (DB.optionsTab or current))
         RefreshOptions()
     end)
 
-    ShowOptions = function(force)
-        if optionsFrame:IsShown() and not force then optionsFrame:Hide() else optionsFrame:Show() end
+    -- tab: optional tab to open on. Without force, a second call closes the window
+    -- (only when it is already showing that tab).
+    ShowOptions = function(force, tab)
+        if optionsFrame:IsShown() and not force and (not tab or tab == current) then
+            optionsFrame:Hide()
+            return
+        end
+        if tab then SelectOptionsTab(tab) end
+        optionsFrame:Show()
     end
 end
 
