@@ -187,6 +187,7 @@ end
 -- Guild reports (Group / Self on the Guild tab)
 ---------------------------------------------------------------------
 function ReportGuildStatistics(where)
+    if GuildRole() == "off" then Print("Guild mode is off for this character."); return end
     local v = CurrentView((GuildRecordForDisplay()))
     if not v then Print("No guild flask record to report yet."); return end
     local chan = "self"
@@ -401,6 +402,7 @@ local function OptCheck(parent, label, y, get, set, sub)
     if sub then
         local s = parent:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         s:SetPoint("TOPLEFT", 44, y - 22); s:SetWidth(396); s:SetJustifyH("LEFT"); s:SetText(sub)
+        cb.sub = s
     end
     optChecks[#optChecks + 1] = cb
     return cb
@@ -654,8 +656,47 @@ blockList = NameList(relayPage, "Blocked characters |cff9a9a9a(never asked about
     "No blocked characters.", "Unblock", RelayUnblock, "Block", RelayBlock, "OnlyFlasksGuildBlockAdd")
 end
 
+-- Everything on the Sync page below the guild mode checkbox: hidden while guild mode is off
+local syncBody
+local function SyncBody()
+    if syncBody then return syncBody end
+    syncBody = {}
+    local keep = { [modeCheck] = true }
+    if modeCheck.sub then keep[modeCheck.sub] = true end
+    for _, list in ipairs({ { syncPage:GetChildren() }, { syncPage:GetRegions() } }) do
+        for _, o in ipairs(list) do
+            if not keep[o] then syncBody[#syncBody + 1] = { obj = o, shown = o:IsShown() } end
+        end
+    end
+    return syncBody
+end
+local OFF_BOTTOM = 52   -- the checkbox and its note
+local bodyHidden = false
+local function ShowSyncBody(show)
+    local body = SyncBody()
+    if show == not bodyHidden then return end
+    for _, e in ipairs(body) do
+        if show then
+            -- record buttons and the notice are shown by FillRecord as needed
+            if e.shown then e.obj:Show() end
+        else
+            e.shown = e.obj:IsShown(); e.obj:Hide()
+        end
+    end
+    bodyHidden = not show
+end
+
 function RefreshGuildOptions()
     if not CHAR_DB or not guildPane:IsVisible() then return end
+    local guildOn = GuildRole() ~= "off"
+    ShowSyncBody(guildOn)
+    if not guildOn then
+        for _, cb in ipairs(optChecks) do cb:SetChecked(cb.get() and true or false) end
+        recBottom = OFF_BOTTOM
+        if ResizeOptions then ResizeOptions() end
+        if RefreshStats then RefreshStats() end
+        return
+    end
     local g = ACCOUNT_DB.guild
     for _, cb in ipairs(optChecks) do cb:SetChecked(cb.get() and true or false) end
     boundText:SetText(g.bound and ("<" .. g.bound .. ">") or "|cff9a9a9anot bound|r")
@@ -683,6 +724,7 @@ end
 -- How tall the Guild Sync tab's contents are, so the options window fits them
 guildPane.GetContentHeight = function()
     if currentSub == "relay" then return 330 end
+    if bodyHidden then return OFF_BOTTOM end
     return 4 + recBottom
 end
 SelectGuildPage("sync")

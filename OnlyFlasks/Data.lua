@@ -57,7 +57,9 @@ function InitSavedVariables()
     DB.trinkets = DB.trinkets or {}
     if DB.autoGroup == nil then DB.autoGroup = true end
     if DB.autoCombine == nil then DB.autoCombine = true end
-    if DB.autoPlace == nil then DB.autoPlace = false end
+    -- auto-place is on by default (0.13); switch it on once for installs that had the old default
+    if DB.autoPlace == nil or not DB.autoPlaceDefaultOn then DB.autoPlace = true end
+    DB.autoPlaceDefaultOn = true
     DB.forceRaidMode = nil   -- the Override option was removed in 0.12.0
     if DB.recordTrades == nil then DB.recordTrades = true end
     -- off by default since 0.13; turned off once for installs that still had the old default (on)

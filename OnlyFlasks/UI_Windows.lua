@@ -426,6 +426,7 @@ do
     sFlaskCol:SetWidth(124)
     sFlaskCol:SetJustifyH("LEFT")
     sFlaskCol:SetText("Flask")
+    statsFrame.flaskHdr = sFlaskCol
 
     local function MakeHeaders(cols)
         local list = {}
@@ -607,6 +608,8 @@ do
         local role = GuildRole()
         local g = ACCOUNT_DB.guild
         local v, rows, avg = GuildRecordInfo()
+        -- guild mode off on this character: no guild record or sync information, only the notice
+        if role == "off" then v, rows, avg = nil, {}, nil end
         local h = 0
         Vis(viewOnly, role == "viewer")
         local DASH = "|cff6f6f6f–|r"
@@ -638,8 +641,10 @@ do
     RefreshStats = function()
         if not DB or not ACCOUNT_DB or not ACCOUNT_DB.stats or not CHAR_DB then return end
         local bound = ACCOUNT_DB.guild.bound
-        -- while a guild is bound only the guild statistics are shown; local statistics still count
-        if bound then
+        -- while a guild is bound (and guild mode is on for this character) only the guild statistics
+        -- are shown; local statistics still count
+        local guildOff = GuildRole() == "off"
+        if bound and not guildOff then
             tab = "guild"
             tabLocal:Disable()
         else
@@ -648,15 +653,19 @@ do
         tabGuild:SetText(bound and ("Guild <" .. bound .. ">") or "Guild")
         tabGuild:SetWidth(math.min(220, math.max(80, (tabGuild:GetFontString() and tabGuild:GetFontString():GetStringWidth() or 60) + 24)))
         if tab == "local" then tabLocal:LockHighlight(); tabGuild:UnlockHighlight() else tabGuild:LockHighlight(); tabLocal:UnlockHighlight() end
+        -- Guild tab with guild mode off on this character: no table, only the notice
+        local bare = tab == "guild" and guildOff
         for _, key in ipairs(FLASK_ORDER) do
             local row = statsFrame.rows[key]
             row.icon:SetTexture(FlaskIcon(key))
             row.label:SetText(FLASKS[key].short)
+            Vis(row.icon, not bare); Vis(row.label, not bare)
             for _, col in ipairs(LOCAL_COLS) do Vis(row.cells[col.key], tab == "local") end
-            for _, col in ipairs(GUILD_COLS) do Vis(row.cells[col.key], tab == "guild") end
+            for _, col in ipairs(GUILD_COLS) do Vis(row.cells[col.key], tab == "guild" and not bare) end
         end
         for _, hdr in ipairs(localHdrs) do Vis(hdr, tab == "local") end
-        for _, hdr in ipairs(guildHdrs) do Vis(hdr, tab == "guild") end
+        for _, hdr in ipairs(guildHdrs) do Vis(hdr, tab == "guild" and not bare) end
+        if statsFrame.flaskHdr then Vis(statsFrame.flaskHdr, not bare) end
         notice:Hide()
         if tab ~= "guild" then viewOnly:Hide() end
         local noticeH = (tab == "local") and RefreshLocal() or RefreshGuild()
@@ -671,6 +680,12 @@ do
             infoH, below = (infoText ~= "") and (statsFrame.info:GetStringHeight() or 14) or 0, statsFrame.info
         end
         notice:ClearAllPoints()
+        if bare then
+            statsFrame.kv:Hide()
+            notice:SetPoint("TOPLEFT", statsFrame, "TOPLEFT", 16, -66)
+            statsFrame:SetHeight(66 + noticeH + 50)
+            return
+        end
         notice:SetPoint("TOPLEFT", below, "BOTTOMLEFT", 0, infoH > 0 and -10 or 0)
         local height = -ROWS_BOTTOM + 6 + 16 + 6 + infoH + (noticeH > 0 and (noticeH + 10) or 0) + 50
         statsFrame:SetHeight(math.max(260, height))

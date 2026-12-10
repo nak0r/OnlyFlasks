@@ -231,7 +231,8 @@ do
     -- Auto-place on: a raider who already has the limit offers a trinket (asks for more flasks).
     -- Warn in chat once per trade, right away, and in the panel for as long as it holds.
     local function CheckOverLimitRequest(link, got)
-        local overLimit = DB.autoPlace and link and IsTrinket(link) == true and got >= DB.limit
+        -- over-limit warnings only show while in a raid group
+        local overLimit = RaidModeOn() and DB.autoPlace and link and IsTrinket(link) == true and got >= DB.limit
         SetOverLimitWarning(overLimit, got)
         if overLimit and not trade.overLimitWarned then
             trade.overLimitWarned = true

@@ -7,7 +7,7 @@ All notable changes to OnlyFlasks are listed here, newest first. The format foll
 ### Added
 - **Guild sync**: an optional shared flask record (total, month, raid week) at the end of the Guild Information tab. Per-character guild mode, one bound guild per account, automatic roles (writer, or queued for a writer on the same account), unwritten counts that are cleared only after a write shows up, and protection against two officers writing at once.
 - **Statistics window tabs**: **Local** (unchanged numbers) and **Guild <name>**. While a guild is bound, only the Guild tab is shown and **Local** is disabled (local statistics still count; Reset statistics is in Options › Data), with status lines, a notice for the current state and buttons that fit it (Sync now, Refresh, Start record).
-- **Last synced record**: characters outside the bound guild (or with guild mode off) still see the bound guild's statistics on the Guild tab, kept per account from the last successful sync by a character in the bound guild, with when and by whom it was synced.
+- **Last synced record**: characters outside the bound guild still see the bound guild's statistics on the Guild tab, kept per account from the last successful sync by a character in the bound guild, with when and by whom it was synced.
 - **Queued trades from characters that can't write**: raid trades by characters with guild mode on that can't edit Guild Information (in the guild without edit rights, outside it, or in no guild) are queued and written by the next character on this account that can. Each account needs at least one such character; without one, trades count locally only. The Guild tab, the officer's status lines and a one-time chat line say they are queued, and by whom.
 - **One-time import** to start a guild record from local statistics, with editable numbers and a guild-member hint. When Guild Information is too full, a large warning says how many characters to remove and **Write to Guild Info** is disabled. Binding a guild for the first time opens the statistics on the Guild tab.
 - **Popups** when the guild record goes missing, goes back to an older write or is edited by hand: Restore / Use Guild Info's numbers / Not now.
@@ -27,6 +27,9 @@ All notable changes to OnlyFlasks are listed here, newest first. The format foll
 - `OnlyFlasks.lua` is split into modules (Core, Data, Trade, UI_Main, UI_Windows, Events) sharing one namespace. No behavior change from the split itself.
 - New per-character saved variable `OnlyFlasksPerCharDB` (guild mode switch).
 - **Ask to reset flask record when joining a raid** is now off by default. Installs upgrading from 0.12 have it turned off once; turn it back on in Options › Trading.
+- **Auto-place is on by default.** Installs upgrading from 0.12 have it turned on once; turn it off in Options › Trading or with `/of autoplace`.
+- **Over-limit warnings only show in a raid group**: the trade panel's **Over limit** line and the chat warnings (auto-place trinket offer, "is now over the limit") are skipped outside a raid. Clicking a flask button for someone at the limit still explains why nothing was placed.
+- **Guild mode off hides the guild record**: on a character with guild mode off, the Guild tab shows only the "Guild mode is off" notice with **Turn on guild mode** (no numbers, averages or status rows), the Guild Sync options tab shows only the guild mode checkbox, `/of sync status` says guild mode is off, and the Guild report is not sent. The **Local** tab is available on that character even while a guild is bound.
 - A record written by the 0.11 test build is read and upgraded on the next write (its total and began date carry over; month and week start fresh).
 
 ## [0.12.1]

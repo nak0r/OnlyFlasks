@@ -956,6 +956,9 @@ end
 
 -- Plain text of the status rows, for /of sync status
 function GuildStatusLines()
+    if GuildRole() == "off" then
+        return { "Guild mode is off for this character. Turn it on with /of sync on." }
+    end
     local v, rows = GuildRecordInfo()
     local out = {}
     for _, r in ipairs(rows) do

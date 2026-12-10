@@ -395,7 +395,7 @@ function RecordTrade()
         Print("|cffff9900Note:|r " .. name .. " returned " .. table.concat(extraParts, ", ") ..
               " more than the record showed (nothing further to take out).")
     end
-    if after > DB.limit then
+    if after > DB.limit and RaidModeOn() then
         Print("|cffff4040Warning:|r " .. name .. " is now over the limit of " .. DB.limit .. ".")
     end
     RefreshAll()
