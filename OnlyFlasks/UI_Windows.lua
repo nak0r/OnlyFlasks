@@ -405,10 +405,12 @@ do
     tabLine:SetPoint("TOPLEFT", 16, -58); tabLine:SetPoint("TOPRIGHT", -16, -58)
     tabLine:SetTexture(1, 0.82, 0, 0.5)
 
-    -- Easter egg: the <SoulShatter> logo, left of the close button, on the Guild tab for characters with guild mode on while that guild is bound
+    -- Easter egg: the <SoulShatter> logo in the bottom-right corner, on the Guild tab for characters with guild
+    -- mode on while that guild is bound. Buttons on the right move left of it; the window grows to fit it.
+    local LOGO_SIZE, LOGO_INSET, LOGO_GAP = 64, 10, 16
     local guildLogo = statsFrame:CreateTexture(nil, "OVERLAY")
-    guildLogo:SetSize(48, 48)
-    guildLogo:SetPoint("TOPRIGHT", sClose, "TOPLEFT", 2, -6)
+    guildLogo:SetSize(LOGO_SIZE, LOGO_SIZE)
+    guildLogo:SetPoint("BOTTOMRIGHT", statsFrame, "BOTTOMRIGHT", -LOGO_INSET, LOGO_INSET)
     guildLogo:SetTexture("Interface\\AddOns\\OnlyFlasks\\Media\\SoulShatter")
     guildLogo:Hide()
 
@@ -549,6 +551,11 @@ do
             x = x + (spec.w or 80) + 4
         end
         local rx = 16
+        if guildLogo:IsShown() then
+            -- keep the buttons clear of the logo; a very long left row (a long guild name) hides it instead
+            local logoLeft = statsFrame:GetWidth() - LOGO_INSET - LOGO_SIZE - LOGO_GAP
+            if #list == leftCount and x - 4 > logoLeft then guildLogo:Hide() else rx = LOGO_INSET + LOGO_SIZE + LOGO_GAP end
+        end
         for i = #list, leftCount + 1, -1 do
             local spec, b = list[i], btns[i]
             b:ClearAllPoints(); b:SetPoint("BOTTOMRIGHT", statsFrame, "BOTTOMRIGHT", -rx, 14)
@@ -695,7 +702,8 @@ do
             return
         end
         notice:SetPoint("TOPLEFT", below, "BOTTOMLEFT", 0, infoH > 0 and -10 or 0)
-        local height = -ROWS_BOTTOM + 6 + 16 + 6 + infoH + (noticeH > 0 and (noticeH + 10) or 0) + 50
+        local bottom = guildLogo:IsShown() and (LOGO_INSET + LOGO_SIZE + 8) or 50
+        local height = -ROWS_BOTTOM + 6 + 16 + 6 + infoH + (noticeH > 0 and (noticeH + 10) or 0) + bottom
         statsFrame:SetHeight(math.max(260, height))
     end
 
