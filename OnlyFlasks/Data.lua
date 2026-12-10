@@ -89,4 +89,31 @@ function InitSavedVariables()
     DB.dbg.max = DB.dbg.max or 500
     DB.dbg.buf = DB.dbg.buf or {}
     InitGuildSavedVariables()
+    MoveStrayLogEntries()
+end
+
+-- The flask record (and its saved copies) should hold only trades. Anything else found there, such as
+-- a chat message written by another build sharing these saved variables, is moved to DB.strayLog.
+function MoveStrayLogEntries()
+    local moved = 0
+    local function clean(list)
+        if type(list) ~= "table" then return {} end
+        local keep = {}
+        for _, e in ipairs(list) do
+            if IsTradeEntry(e) then
+                keep[#keep + 1] = e
+            else
+                DB.strayLog = DB.strayLog or {}
+                table.insert(DB.strayLog, e)
+                moved = moved + 1
+            end
+        end
+        return keep
+    end
+    DB.log = clean(DB.log)
+    for _, h in ipairs(DB.history or {}) do h.log = clean(h.log) end
+    if DB.strayLog then while #DB.strayLog > 50 do table.remove(DB.strayLog, 1) end end
+    if moved > 0 then
+        Dbg(L_INFO, "DATA", "moved %d non-trade entr%s out of the flask record into strayLog", moved, moved == 1 and "y" or "ies")
+    end
 end

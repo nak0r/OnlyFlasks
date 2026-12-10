@@ -18,6 +18,9 @@ All notable changes to OnlyFlasks are listed here, newest first. The format foll
 - **Options window with tabs** (Trading, Appearance, Debug, Data, Guild Sync). The Guild Sync tab holds the guild sync settings (`/of sync options`), `/of sync ...` commands, and backups of the last 10 Guild Information texts.
 - Log entries now record the giving character, their guild and whether the trade counted toward the guild.
 
+### Fixed
+- The flask record ignores entries that aren't trades (e.g. a message written by another build sharing the same saved variables) instead of erroring with "table index is nil"; such entries are moved to `strayLog` on login.
+
 ### Changed
 - `OnlyFlasks.lua` is split into modules (Core, Data, Trade, UI_Main, UI_Windows, Events) sharing one namespace. No behavior change from the split itself.
 - New per-character saved variable `OnlyFlasksPerCharDB` (guild mode switch).

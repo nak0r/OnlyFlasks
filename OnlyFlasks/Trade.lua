@@ -8,11 +8,16 @@ setfenv(1, ns.env)
 -- { roster = { [name] = { class, role } }, log = { flask log entries } }
 testData = nil
 
--- Walks the real flask log, plus the fake one while test data is loaded
+-- A flask trade entry: who received it, which flask, how many
+function IsTradeEntry(e)
+    return type(e) == "table" and type(e.name) == "string" and FLASKS[e.flask] ~= nil and type(e.count) == "number"
+end
+
+-- Walks the real flask log, plus the fake one while test data is loaded (anything that isn't a trade is skipped)
 function ForEachLogEntry(fn)
-    for _, e in ipairs(DB.log) do fn(e) end
+    for _, e in ipairs(DB.log) do if IsTradeEntry(e) then fn(e) end end
     if testData then
-        for _, e in ipairs(testData.log) do fn(e) end
+        for _, e in ipairs(testData.log) do if IsTradeEntry(e) then fn(e) end end
     end
 end
 
