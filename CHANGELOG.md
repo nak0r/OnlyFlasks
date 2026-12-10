@@ -13,6 +13,7 @@ All notable changes to OnlyFlasks are listed here, newest first. The format foll
 - **Modern (Thin Blizzard) is the default border style.** Installs upgrading from 0.13.0 or earlier that still had **Original** are switched once; switch back in Options › Appearance or with `/of border original`.
 
 ### Fixed
+- After a completed trade, the raider could get a false over-limit warning ("already has 1/1 flasks") for the flasks they had just received. The trade complete message can arrive before the trade window closes, and the bag update that follows re-read the trinket still showing in their slot as a new request. A completed trade is no longer re-checked: no warning, auto-place or whisper runs for it after it completes.
 - Characters outside the bound guild showed the guild's statistics only after the officer's latest write had shown up in Guild Information, which can take up to 10 minutes. An officer who wrote and then switched to such an alt straight away saw older numbers there, or dashes after the very first write. These characters now show the newest copy of the bound guild's record on the account, and the **Shown from** row says when it hasn't been seen in Guild Information yet.
 
 ## [0.13.0] - unreleased

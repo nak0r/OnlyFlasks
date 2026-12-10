@@ -401,6 +401,7 @@ do
     end
 
     UpdatePanel = function()
+        if trade and trade.done then return end   -- completed: leave the panel as it was until the window closes
         if not trade or EffectiveTradeMode() == "ungrouped" or not CanHandleTrade(trade.name) then
             panel:Hide()
             return

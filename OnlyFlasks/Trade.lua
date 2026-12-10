@@ -187,7 +187,7 @@ end
 
 -- Whispers the partner (once per raider per raid) when the box holds no trinket
 function MaybeWhisper()
-    if not trade or not trade.name or not DB.whisperNoTrinket then return end
+    if not trade or trade.done or not trade.name or not DB.whisperNoTrinket then return end
     if EffectiveTradeMode() == "ungrouped" then return end   -- Ungrouped: no panel, no whispers (records only)
     if whispered[trade.name] then return end
     local link, slot = FirstTargetTradeItem()
@@ -299,6 +299,9 @@ local function UndoGiven(name, key, n)
 end
 
 function RecordTrade()
+    -- the trade is over: later item and bag updates (the trinket still shows in their slot until the
+    -- window closes) must not be read as a new request, or the flasks just given trip the limit warning
+    if trade then trade.done = true end
     if trade and trade.skipRecord then
         Dbg(L_INFO, "REC", "recording skipped for this trade (checkbox selected)")
         trade.snapshot, trade.returnSnap = nil, nil
