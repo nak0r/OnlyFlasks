@@ -4,11 +4,6 @@ All notable changes to OnlyFlasks are listed here, newest first. The format foll
 
 ## [0.13.0] - unreleased
 
-### Upgrading from 0.12.1
-- Saved data carries over: the flask record, session history, statistics, raider groups, trinket mappings and settings use the same saved variables. Guild mode adds one per-character setting and starts off, so nothing touches Guild Information until it is turned on.
-- On the first login, **auto-place** is switched on and **Ask to reset flask record** is switched off (the new defaults); change them in Options › Trading. Non-trade lines in the flask record are moved to a separate list instead of causing errors.
-- Replace the whole `OnlyFlasks` folder and restart the game.
-
 ### Added
 - **Guild sync**: an optional shared flask record (total, month, raid week) at the end of the Guild Information tab. Per-character guild mode, one bound guild per account, automatic roles (writer, or queued for a writer on the same account), unwritten counts that are cleared only after a write shows up, and protection against two officers writing at once.
 - **Statistics window tabs**: **Local** (unchanged numbers) and **Guild <name>**. While a guild is bound, only the Guild tab is shown and **Local** is disabled (local statistics still count; Reset statistics is in Options › Data), with status lines, a notice for the current state and buttons that fit it (Sync now, Refresh, Start record).
