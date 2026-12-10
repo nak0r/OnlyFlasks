@@ -196,6 +196,29 @@ function ApplyOpacity()
     end
 end
 
+-- Windows that come to the front when clicked or opened. All share the DIALOG layer; the game raises a
+-- "top-level" window above the others on that layer, together with everything inside it.
+FOCUS_FRAMES = {}
+function MakeFocusable(fr)
+    fr:SetFrameStrata("DIALOG")
+    fr:SetToplevel(true)
+    FOCUS_FRAMES[#FOCUS_FRAMES + 1] = fr
+end
+
+-- Called once every window exists (end of Events.lua): opening a window also brings it to the front.
+-- Hooked last so that each window's own OnShow script stays in place.
+function HookFocusOnShow()
+    for _, fr in ipairs(FOCUS_FRAMES) do
+        fr:HookScript("OnShow", function(self)
+            self:Raise()
+            if self.solidBG then self.solidBG:SetFrameLevel(math.max(0, self:GetFrameLevel() - 1)) end
+        end)
+        fr:HookScript("OnMouseDown", function(self)
+            if self.solidBG then self.solidBG:SetFrameLevel(math.max(0, self:GetFrameLevel() - 1)) end
+        end)
+    end
+end
+
 -- Registers a window for the opacity slider and gives it its own solid black background.
 -- The background lives on a separate child frame (just under the window's own level), so UI
 -- replacements such as ElvUI that strip or re-skin the window's backdrop cannot make it transparent.

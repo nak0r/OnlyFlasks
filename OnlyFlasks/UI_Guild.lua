@@ -470,6 +470,61 @@ OptButton(syncPage, "View", 364, -218, 80, function()
     end
 end)
 
+-- The guild record, as on the statistics window's Guild tab
+local REC_Y = -256
+local recHead = syncPage:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+recHead:SetPoint("TOPLEFT", 16, REC_Y); recHead:SetText("Guild record")
+local recLine = syncPage:CreateTexture(nil, "ARTWORK")
+recLine:SetHeight(1); recLine:SetPoint("TOPLEFT", 16, REC_Y - 16); recLine:SetPoint("TOPRIGHT", -16, REC_Y - 16)
+recLine:SetTexture(1, 0.82, 0, 0.35)
+local REC_COLS = { { key = "T", label = "Total", x = 250 }, { key = "M", label = "Month", x = 316 }, { key = "K", label = "Week", x = 382 } }
+local recFlask = syncPage:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+recFlask:SetPoint("TOPLEFT", 20, REC_Y - 24); recFlask:SetText("Flask")
+for _, col in ipairs(REC_COLS) do
+    local h = syncPage:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    h:SetPoint("TOPLEFT", col.x, REC_Y - 24); h:SetWidth(60); h:SetJustifyH("RIGHT"); h:SetText(col.label)
+end
+local recRows = {}
+for i, key in ipairs(FLASK_ORDER) do
+    local y = REC_Y - 42 - (i - 1) * 22
+    local icon = syncPage:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(18, 18); icon:SetPoint("TOPLEFT", 20, y)
+    local lbl = syncPage:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    lbl:SetPoint("LEFT", icon, "RIGHT", 6, 0)
+    local cells = {}
+    for _, col in ipairs(REC_COLS) do
+        local c = syncPage:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        c:SetPoint("TOPLEFT", col.x, y - 3); c:SetWidth(60); c:SetJustifyH("RIGHT")
+        cells[col.key] = c
+    end
+    recRows[key] = { icon = icon, label = lbl, cells = cells }
+end
+local REC_INFO_Y = REC_Y - 42 - 3 * 22 - 6
+local recTotal = syncPage:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+recTotal:SetPoint("TOPLEFT", 20, REC_INFO_Y); recTotal:SetWidth(420); recTotal:SetJustifyH("LEFT")
+local recInfo = syncPage:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+recInfo:SetPoint("TOPLEFT", 20, REC_INFO_Y - 20); recInfo:SetWidth(420); recInfo:SetJustifyH("LEFT")
+recInfo:SetSpacing(3)
+
+local function FillRecord()
+    local v, lines = GuildRecordInfo()
+    for _, key in ipairs(FLASK_ORDER) do
+        local r = recRows[key]
+        r.icon:SetTexture(FlaskIcon(key))
+        r.label:SetText(FLASKS[key].short)
+        for _, col in ipairs(REC_COLS) do
+            local val = v and v[col.key][key]
+            r.cells[col.key]:SetText(val and tostring(val) or "|cff6f6f6f–|r")
+        end
+    end
+    if v then
+        recTotal:SetText("Guild total: |cffffd200" .. ((v.T.rage or 0) + (v.T.frost or 0) + (v.T.stone or 0)) .. "|r")
+    else
+        recTotal:SetText("|cff9a9a9aNo guild flask record to show yet.|r")
+    end
+    recInfo:SetText(table.concat(lines, "\n"))
+end
+
 -- Relay page (only built when the relay is enabled)
 local trustList, blockList
 if relayPage then
@@ -553,7 +608,17 @@ function RefreshGuildOptions()
     backupText:SetText(#g.backups .. " saved copies of Guild Information")
     if trustList then trustList.Fill(RelayTrustedNames(), "/of relay list") end
     if blockList then blockList.Fill(RelayBlockedNames(), "/of relay blocked") end
+    FillRecord()
+    if ResizeOptions then ResizeOptions() end
     if RefreshStats then RefreshStats() end
+end
+
+-- How tall the Guild Sync tab's contents are, so the options window fits them
+guildPane.GetContentHeight = function()
+    if currentSub == "relay" then return 330 end
+    local infoText = recInfo:GetText() or ""
+    local infoH = (infoText ~= "") and (recInfo:GetStringHeight() or 12) or 0
+    return 4 - REC_INFO_Y + 20 + infoH
 end
 SelectGuildPage("sync")
 guildPane:SetScript("OnShow", function()

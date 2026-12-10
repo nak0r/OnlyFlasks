@@ -335,3 +335,5 @@ SlashCmdList["ONLYFLASKS"] = Safe("slash", function(msg)
     if RefreshLists then RefreshLists() end
 end)
 
+-- every window exists now: opening one brings it to the front
+HookFocusOnShow()

@@ -152,7 +152,7 @@ end
 local dbgFrame = CreateFrame("Frame", "OnlyFlasksDebug", UIParent)
 dbgFrame:SetSize(560, 380)
 dbgFrame:SetPoint("CENTER", UIParent, "CENTER", -100, 0)
-dbgFrame:SetFrameStrata("DIALOG")
+MakeFocusable(dbgFrame)
 dbgFrame:SetMovable(true); dbgFrame:EnableMouse(true)
 dbgFrame:RegisterForDrag("LeftButton")
 dbgFrame:SetScript("OnDragStart", dbgFrame.StartMoving)
@@ -248,7 +248,7 @@ end
 local statsFrame = CreateFrame("Frame", "OnlyFlasksStats", UIParent)
 statsFrame:SetSize(480, 300)
 statsFrame:SetPoint("CENTER", UIParent, "CENTER", -320, 60)
-statsFrame:SetFrameStrata("DIALOG")
+MakeFocusable(statsFrame)
 statsFrame:SetMovable(true); statsFrame:EnableMouse(true)
 statsFrame:RegisterForDrag("LeftButton")
 statsFrame:SetScript("OnDragStart", statsFrame.StartMoving)
@@ -483,8 +483,7 @@ do
     local function RefreshGuild()
         local role = GuildRole()
         local g = ACCOUNT_DB.guild
-        local record, snap = GuildRecordForDisplay()
-        local v = CurrentView(record)
+        local v, lines = GuildRecordInfo()
         local me = UnitName("player")
         local h = 0
         Vis(viewOnly, role == "viewer")
@@ -496,20 +495,6 @@ do
             end
         end
         statsFrame.total:SetText(v and ("Guild total: |cffffd200" .. TotalOf(v.T) .. "|r") or "")
-        local lines = {}
-        if role == "writer" or role == "relay" or role == "viewer" then
-            if v or g.last then lines = GuildStatusLines() end
-        end
-        if role == "relay" and RELAY_ENABLED then
-            for _, l in ipairs(RelayStatusLines()) do lines[#lines + 1] = l end
-        end
-        if snap and v then
-            -- not read live: the numbers come from the last sync by a character in the bound guild
-            lines[#lines + 1] = string.format("Last synced %s by %s · month and week as of then",
-                date("%Y-%m-%d %H:%M", snap.at), tostring(snap.by))
-            if v.S then lines[#lines + 1] = string.format("Guild record <%s>: began %s · write #%d by %s",
-                tostring(g.bound), FormatYMD(v.B), v.S or 0, tostring(v.W or "?")) end
-        end
         statsFrame.info:SetText(table.concat(lines, "\n"))
 
         local refresh = { label = "Refresh", w = 74, fn = function() RefreshGuildData("button"); Print("Reading Guild Information...") end }
@@ -853,7 +838,7 @@ do
     MakeWindow = function(name, w, h, title)
         local fr = CreateFrame("Frame", name, UIParent)
         fr:SetSize(w, h)
-        fr:SetFrameStrata("DIALOG")
+        MakeFocusable(fr)
         fr:SetMovable(true); fr:EnableMouse(true)
         fr:RegisterForDrag("LeftButton")
         fr:SetScript("OnDragStart", fr.StartMoving)
@@ -1043,8 +1028,16 @@ do
         panes[t.id] = p
     end
 
-    -- The frame for one tab, so other files can build into it
+    -- The frame for one tab, so other files can build into it. A tab sets pane.GetContentHeight to a
+    -- function returning how tall its contents are; the window then grows or shrinks to fit.
     OptionsPane = function(id) return panes[id] end
+
+    ResizeOptions = function()
+        local p = panes[current]
+        local h = p and p.GetContentHeight and p.GetContentHeight()
+        if not h then h = WIN_H - PANE_TOP - 16 end
+        optionsFrame:SetHeight(math.max(180, math.floor(PANE_TOP + h + 18)))
+    end
 
     SelectOptionsTab = function(id)
         if not panes[id] then id = "trading" end
@@ -1057,6 +1050,7 @@ do
                 p:Hide(); tabButtons[tid]:UnlockHighlight()
             end
         end
+        ResizeOptions()
     end
 
     ---------------------------------------------------------------------
@@ -1131,8 +1125,9 @@ do
         function() return DB.autoPlace end, function(v) DB.autoPlace = v; UpdatePanel() end)
     AddCheck(P, "Prefix report lines with 'OnlyFlasks: '", -186,
         function() return DB.reportPrefix end, function(v) DB.reportPrefix = v end)
-    Note(P, "Raid mode enables the trade panel and statistics; a party is treated as ungrouped. " ..
+    local tradeNote = Note(P, "Raid mode enables the trade panel and statistics; a party is treated as ungrouped. " ..
         "Hover an option for details.", -222)
+    P.GetContentHeight = function() return 222 + (tradeNote:GetStringHeight() or 12) end
 
     ---------------------------------------------------------------------
     -- Appearance
@@ -1152,7 +1147,8 @@ do
         RefreshOptions()
     end, 220)
     MakeOpacitySlider(P, "OnlyFlasksOpacitySliderOpt", 80, -66, 300)
-    Note(P, "Both apply to every OnlyFlasks window. Also /of border and /of opacity <20-100>.", -120)
+    local lookNote = Note(P, "Both apply to every OnlyFlasks window. Also /of border and /of opacity <20-100>.", -120)
+    P.GetContentHeight = function() return 120 + (lookNote:GetStringHeight() or 12) end
 
     ---------------------------------------------------------------------
     -- Debug
@@ -1170,7 +1166,8 @@ do
     local testBtn = ActionButton(P, "", 16, -96, function()
         if testData then ClearTestRoster() else LoadTestRoster() end
     end, 212)
-    Note(P, "Test mode loads 25 fake raiders in memory only. Use Self when reporting them.", -132)
+    local debugNote = Note(P, "Test mode loads 25 fake raiders in memory only. Use Self when reporting them.", -132)
+    P.GetContentHeight = function() return 132 + (debugNote:GetStringHeight() or 12) end
 
     ---------------------------------------------------------------------
     -- Data
@@ -1208,7 +1205,8 @@ do
     ActionButton(P, "Reset record", 16, -84, function() StaticPopup_Show("ONLYFLASKS_RESET") end, 212)
     ActionButton(P, "Reset statistics", 232, -84, function() StaticPopup_Show("ONLYFLASKS_RESET_STATS") end, 212)
     ActionButton(P, "Clear whisper records", 16, -114, function() ClearWhispered() end, 212)
-    Note(P, "Reset record archives the old record (the last 10 are kept). Statistics stay until you reset them here.", -150)
+    local dataNote = Note(P, "Reset record archives the old record (the last 10 are kept). Statistics stay until you reset them here.", -150)
+    P.GetContentHeight = function() return 150 + (dataNote:GetStringHeight() or 12) end
 
     ---------------------------------------------------------------------
     -- Refresh and show
@@ -1227,6 +1225,7 @@ do
         -- the first time the window opens, go back to the tab that was open last session
         SelectOptionsTab(restored and current or (DB.optionsTab or current))
         RefreshOptions()
+        ResizeOptions()
     end)
 
     -- tab: optional tab to open on. Without force, a second call closes the window

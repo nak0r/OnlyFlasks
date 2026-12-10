@@ -427,6 +427,28 @@ function GuildRecordForDisplay()
     return nil, nil
 end
 
+-- What the statistics window and the Guild Sync options show: the record as of now (month and week
+-- rolled over) and its status lines
+function GuildRecordInfo()
+    local role = GuildRole()
+    local g = G()
+    local record, snap = GuildRecordForDisplay()
+    local v = CurrentView(record)
+    local lines = {}
+    if (role == "writer" or role == "relay" or role == "viewer") and (v or g.last) then lines = GuildStatusLines() end
+    if role == "relay" and RELAY_ENABLED and RelayStatusLines then
+        for _, l in ipairs(RelayStatusLines()) do lines[#lines + 1] = l end
+    end
+    if snap and v then
+        -- not read live: the numbers come from the last sync by a character in the bound guild
+        lines[#lines + 1] = string.format("Last synced %s by %s · month and week as of then",
+            date("%Y-%m-%d %H:%M", snap.at), tostring(snap.by))
+        if v.S then lines[#lines + 1] = string.format("Guild record <%s>: began %s · write #%d by %s",
+            tostring(g.bound), FormatYMD(v.B), v.S or 0, tostring(v.W or "?")) end
+    end
+    return v, lines
+end
+
 local function AckBatches(batches)
     for id, from in pairs(batches or {}) do
         G().applied[id] = time()
@@ -537,6 +559,7 @@ function ReadGuildInfo(source)
         WriteGuildInfo(GS.writeTrigger or "auto")
     end
     if RefreshStats then RefreshStats() end
+    if RefreshGuildOptions then RefreshGuildOptions() end
     return parsed
 end
 
@@ -903,4 +926,5 @@ tick:SetScript("OnUpdate", function(_, elapsed)
         QueueGuildWrite("retry")
     end
     if UF_StatsGuildVisible and UF_StatsGuildVisible() and RefreshStats then RefreshStats() end
+    if RefreshGuildOptions then RefreshGuildOptions() end      -- only does work while the Guild Sync tab is open
 end)

@@ -505,6 +505,7 @@ end
 logFrame = CreateFrame("Frame", "OnlyFlasksLog", UIParent)
 logFrame:SetSize(324, 544)
 logFrame:SetPoint("CENTER", UIParent, "CENTER", 300, 0)
+MakeFocusable(logFrame)
 logFrame:SetMovable(true); logFrame:EnableMouse(true)
 logFrame:RegisterForDrag("LeftButton")
 logFrame:SetScript("OnDragStart", logFrame.StartMoving)
