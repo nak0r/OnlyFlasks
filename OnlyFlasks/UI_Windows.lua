@@ -407,12 +407,22 @@ do
 
     -- Easter egg: the <SoulShatter> logo in the bottom-right corner, on the Guild tab for characters with guild
     -- mode on while that guild is bound. Buttons on the right move left of it; the window grows to fit it.
-    local LOGO_SIZE, LOGO_INSET, LOGO_GAP = 64, 10, 16
+    -- 96 units normally; 64 when the left-hand buttons need the room (a long Bind to <guild> row).
+    local LOGO_SIZES, LOGO_INSET, LOGO_GAP = { 96, 64 }, 10, 16
     local guildLogo = statsFrame:CreateTexture(nil, "OVERLAY")
-    guildLogo:SetSize(LOGO_SIZE, LOGO_SIZE)
     guildLogo:SetPoint("BOTTOMRIGHT", statsFrame, "BOTTOMRIGHT", -LOGO_INSET, LOGO_INSET)
-    guildLogo:SetTexture("Interface\\AddOns\\OnlyFlasks\\Media\\SoulShatter")
     guildLogo:Hide()
+    local logoTex
+    -- Sizes the logo and picks the texture nearest its size on screen: the client blurs a texture
+    -- that is drawn larger than it is and makes it jagged when drawn at less than half its size.
+    local function SetLogoSize(size)
+        guildLogo:SetSize(size, size)
+        local h = tonumber((GetCVar and GetCVar("gxResolution") or ""):match("%d+x(%d+)")) or 768
+        local pixels = size * (statsFrame:GetEffectiveScale() or 1) * h / 768
+        local tex = "Interface\\AddOns\\OnlyFlasks\\Media\\SoulShatter" .. (pixels > 128 and "256" or "128")
+        if tex ~= logoTex then guildLogo:SetTexture(tex); logoTex = tex end
+    end
+    SetLogoSize(LOGO_SIZES[1])
 
     local LOCAL_COLS = {
         { key = "lifetime", label = "Lifetime", x = 168, w = 58 },
@@ -552,9 +562,17 @@ do
         end
         local rx = 16
         if guildLogo:IsShown() then
-            -- keep the buttons clear of the logo; a very long left row (a long guild name) hides it instead
-            local logoLeft = statsFrame:GetWidth() - LOGO_INSET - LOGO_SIZE - LOGO_GAP
-            if #list == leftCount and x - 4 > logoLeft then guildLogo:Hide() else rx = LOGO_INSET + LOGO_SIZE + LOGO_GAP end
+            -- keep the buttons clear of the logo: the largest size that leaves room for a left-only row, else hidden
+            local fits
+            for _, size in ipairs(LOGO_SIZES) do
+                if #list ~= leftCount or x - 4 <= statsFrame:GetWidth() - LOGO_INSET - size - LOGO_GAP then fits = size; break end
+            end
+            if fits then
+                SetLogoSize(fits)
+                rx = LOGO_INSET + fits + LOGO_GAP
+            else
+                guildLogo:Hide()
+            end
         end
         for i = #list, leftCount + 1, -1 do
             local spec, b = list[i], btns[i]
@@ -702,7 +720,7 @@ do
             return
         end
         notice:SetPoint("TOPLEFT", below, "BOTTOMLEFT", 0, infoH > 0 and -10 or 0)
-        local bottom = guildLogo:IsShown() and (LOGO_INSET + LOGO_SIZE + 8) or 50
+        local bottom = guildLogo:IsShown() and (LOGO_INSET + guildLogo:GetHeight() + 8) or 50
         local height = -ROWS_BOTTOM + 6 + 16 + 6 + infoH + (noticeH > 0 and (noticeH + 10) or 0) + bottom
         statsFrame:SetHeight(math.max(260, height))
     end
