@@ -449,12 +449,12 @@ local modeCheck = OptCheck(syncPage, "Guild mode for this character", -4,
     function() return CHAR_DB.guildMode end, function(v) SetGuildMode(v) end,
     "Per character. Local statistics keep counting either way.")
 local boundText = OptLabel(syncPage, "Bound guild", -52)
-local unbindBtn = OptButton(syncPage, "Unbind", 364, -48, 80, function() AskUnbindGuild() end)
+-- one button: Unbind while a guild is bound, Bind to <this character's guild> while none is
+local bindBtn = OptButton(syncPage, "", 364, -48, 80, function()
+    if ACCOUNT_DB.guild.bound then AskUnbindGuild() else AskBindGuild() end
+end)
 local boundSub = syncPage:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 boundSub:SetPoint("TOPLEFT", 20, -68); boundSub:SetWidth(424); boundSub:SetJustifyH("LEFT")
-OptLabel(syncPage, "Change guild", -94)
--- binding is limited to this character's guild
-local bindBtn = OptButton(syncPage, "", 134, -90, 160, function() AskBindGuild() end)
 -- Width for every "Bind to <guild>" button: fits a typical 24-character guild name (ordinary mixed-case
 -- letters, measured once in the button font), and grows only if this guild's name needs more room.
 local BIND_SAMPLE = "Bind to <Knights of the Frozen Th>"   -- 24-character name
@@ -473,28 +473,24 @@ function BindButtonWidth(guild)
     if own and own > w then w = own end
     return math.min(310, math.ceil(w + 24))
 end
--- shown instead of the button when there is nothing to bind
-local bindNote = syncPage:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-bindNote:SetPoint("TOPLEFT", 136, -94); bindNote:SetWidth(300); bindNote:SetJustifyH("LEFT")
-bindNote:Hide()
-local resetText = OptLabel(syncPage, "Weekly reset", -122)
+local resetText = OptLabel(syncPage, "Weekly reset", -94)
 resetText:SetWidth(300)
-OptLabel(syncPage, "Fallback", -150)
-local dayBtn = OptButton(syncPage, "", 134, -146, 100, function()
+OptLabel(syncPage, "Fallback", -122)
+local dayBtn = OptButton(syncPage, "", 134, -118, 100, function()
     local g = ACCOUNT_DB.guild
     g.fallbackDay = (g.fallbackDay % 7) + 1
     RefreshGuildOptions()
 end)
-local hourBtn = OptButton(syncPage, "", 238, -146, 60, function()
+local hourBtn = OptButton(syncPage, "", 238, -118, 60, function()
     local g = ACCOUNT_DB.guild
     g.fallbackHour = (g.fallbackHour + 1) % 24
     RefreshGuildOptions()
 end)
 local fbSub = syncPage:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 fbSub:SetPoint("LEFT", hourBtn, "RIGHT", 6, 0); fbSub:SetText("server time")
-OptLabel(syncPage, "Sync cooldown", -178)
+OptLabel(syncPage, "Sync cooldown", -150)
 local cdBox = Box("OnlyFlasksGuildCooldown", syncPage, 50, true)
-cdBox:SetPoint("TOPLEFT", 140, -173)
+cdBox:SetPoint("TOPLEFT", 140, -145)
 cdBox:SetScript("OnEnterPressed", function(self)
     DB.syncCooldown = math.max(0, tonumber(self:GetText()) or 120)
     self:ClearFocus(); RefreshGuildOptions()
@@ -506,10 +502,10 @@ cdBox:SetScript("OnEditFocusLost", function(self)
 end)
 local cdSub = syncPage:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 cdSub:SetPoint("LEFT", cdBox, "RIGHT", 8, 0); cdSub:SetText("seconds")
-OptCheck(syncPage, "Print a chat line when Guild Information is written", -198,
+OptCheck(syncPage, "Print a chat line when Guild Information is written", -170,
     function() return DB.reportGuildSync end, function(v) DB.reportGuildSync = v end)
-local backupText = OptLabel(syncPage, "Backups", -230)
-OptButton(syncPage, "View", 364, -226, 80, function()
+local backupText = OptLabel(syncPage, "Backups", -202)
+OptButton(syncPage, "View", 364, -198, 80, function()
     local b = ACCOUNT_DB.guild.backups
     if #b == 0 then Print("No Guild Information backups yet."); return end
     Print("Guild Information backups (newest first; /of sync backup <n> prints one):")
@@ -519,7 +515,7 @@ OptButton(syncPage, "View", 364, -226, 80, function()
 end)
 
 -- The guild record, as on the statistics window's Guild tab
-local REC_Y = -264
+local REC_Y = -236
 local recHead = syncPage:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 recHead:SetPoint("TOPLEFT", 16, REC_Y); recHead:SetText("Guild record")
 local recLine = syncPage:CreateTexture(nil, "ARTWORK")
@@ -749,18 +745,19 @@ function RefreshGuildOptions()
     boundText:SetText(g.bound and ("<" .. g.bound .. ">") or "|cff9a9a9anot bound|r")
     boundSub:SetText(g.bound and "Statistics count towards this guild for every character on this account."
         or "Trades count toward local statistics only until a guild is bound.")
-    if g.bound then unbindBtn:Enable() else unbindBtn:Disable() end
     local cur = CurrentGuild()
-    if not cur or (g.bound and g.bound:lower() == cur:lower()) then
-        bindBtn:Hide()
-        bindNote:SetText(cur and ("Bound to <" .. g.bound .. ">") or "Not in a guild on this character")
-        bindNote:Show()
+    local w
+    if g.bound then
+        bindBtn:SetText("Unbind"); w = 80; bindBtn:Enable()
+    elseif cur then
+        bindBtn:SetText("Bind to <" .. cur .. ">"); w = BindButtonWidth(cur); bindBtn:Enable()
     else
-        bindNote:Hide()
-        bindBtn:SetWidth(BindButtonWidth(cur))
-        bindBtn:SetText("Bind to <" .. cur .. ">")
-        bindBtn:Enable(); bindBtn:Show()
+        bindBtn:SetText("Bind to a guild"); w = 120; bindBtn:Disable()
+        boundSub:SetText("This character isn't in a guild. Log in a character in the guild to bind it.")
     end
+    -- right-aligned on the Bound guild row
+    bindBtn:SetWidth(w)
+    bindBtn:ClearAllPoints(); bindBtn:SetPoint("TOPLEFT", 444 - w, -48)
     resetText:SetText(DescribeReset())
     dayBtn:SetText(WEEKDAYS[g.fallbackDay] or "?")
     hourBtn:SetText(string.format("%02d:00", g.fallbackHour or 0))

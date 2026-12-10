@@ -181,18 +181,23 @@ local function FmtCounts(c)
 end
 
 -- Returns parsed, prefix, suffix (the text before and after the block, untouched)
-function ParseBlock(text)
-    if type(text) ~= "string" then return nil, "", "" end
-    local s, e, inner = text:find("%[OF:([^%]]*)%]")
-    if not s then return nil, text, "" end
+-- One [OF:...] candidate -> record table, or nil when it isn't a complete record (a begin date and
+-- three totals at the least), so ordinary text such as "[OF]" or "[OF:]" is never taken for one
+local function ParseRecord(inner)
     local b = { T = Zero(), M = Zero(), K = Zero(), S = 0 }
-    local legacy = true
+    local legacy, hasT = true, false
     for token in inner:gmatch("[^;]+") do
         local k, v = token:match("^(%u)=(.*)$")
         if k == "B" then b.B = v:match("^%d%d%d%d%d%d%d%d$")
-        elseif k == "S" then b.S = tonumber(v) or 0; legacy = false
+        elseif k == "S" then
+            b.S = tonumber(v:match("^%d+$") or "")
+            if not b.S then return nil end
+            legacy = false
         elseif k == "W" then b.W = v
-        elseif k == "T" then b.T = ParseCounts(v) or Zero()
+        elseif k == "T" then
+            local t = ParseCounts(v)
+            if not t then return nil end
+            b.T, hasT = t, true
         elseif k == "M" then
             local key, c = v:match("^(%d%d%d%d%d%d):(.*)$")
             if key then b.Mkey, b.M = key, ParseCounts(c) or Zero() end
@@ -201,8 +206,22 @@ function ParseBlock(text)
             if key then b.Kkey, b.K = key, ParseCounts(c) or Zero() end
         end
     end
+    if not (b.B and hasT) then return nil end
     b.legacy = legacy        -- a block from the 0.11 test build: only B and T carry over
-    return b, text:sub(1, s - 1), text:sub(e + 1)
+    return b
+end
+
+-- Finds the flask record in Guild Information: record (or nil), text before it, text after it
+function ParseBlock(text)
+    if type(text) ~= "string" then return nil, "", "" end
+    local from = 1
+    while true do
+        local s, e, inner = text:find("%[OF:([^%]]*)%]", from)
+        if not s then return nil, text, "" end
+        local b = ParseRecord(inner)
+        if b then return b, text:sub(1, s - 1), text:sub(e + 1) end
+        from = e + 1
+    end
 end
 
 function BuildBlock(b)
