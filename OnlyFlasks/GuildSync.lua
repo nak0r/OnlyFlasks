@@ -916,12 +916,12 @@ function ImportSuggestion()
     if mb then for _, k in ipairs(FLASK_ORDER) do s.M[k] = mb[k] or 0 end end
     local ws = WeekStart()
     local since = stats.since or 0
-    local recipients = {}
+    local total = 0
     local function scan(log)
         for _, e in ipairs(log or {}) do
             if not e.noStats and e.t and e.t >= ws and e.t >= since and e.flask and (e.count or 0) > 0 then
                 s.K[e.flask] = (s.K[e.flask] or 0) + e.count
-                recipients[#recipients + 1] = { name = e.name, n = e.count }
+                total = total + e.count
             end
         end
     end
@@ -931,21 +931,8 @@ function ImportSuggestion()
         s.M[k] = math.max(s.M[k], 0)
         s.K[k] = math.min(s.K[k], s.M[k] > 0 and s.M[k] or s.K[k], s.T[k])
     end
-    -- hint: how many of this week's flasks went to current guild members
-    local members = {}
-    if GetNumGuildMembers then
-        for i = 1, GetNumGuildMembers() do
-            local n = GetGuildRosterInfo(i)
-            if n then members[(n:match("^([^%-]+)") or n)] = true end
-        end
-    end
-    local inGuild, total, others, seen = 0, 0, {}, {}
-    for _, r in ipairs(recipients) do
-        total = total + r.n
-        if members[r.name] then inGuild = inGuild + r.n
-        elseif not seen[r.name] then seen[r.name] = true; others[#others + 1] = r.name end
-    end
-    s.hint = { inGuild = inGuild, total = total, others = others, rosterSize = Len(members) }
+    -- every flask given counts for the guild (the addon is for the guild's own raids), so no roster check
+    s.hint = { total = total }
     s.weekStart = ws
     return s
 end

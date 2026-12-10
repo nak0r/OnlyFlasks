@@ -310,21 +310,14 @@ local function FillImport()
         imp.boxes[key].K:SetText(tostring(s.K[key] or 0))
     end
     local h = s.hint
+    local since = ServerDate("%a %Y-%m-%d %H:%M", s.weekStart) .. " server time"
     if h.total == 0 then
-        imp.hint:SetText("|cff7fb8ffHint:|r no flasks in the trade log for this week.")
-    elseif h.rosterSize == 0 then
-        imp.hint:SetText("|cff7fb8ffHint:|r the guild roster has not loaded, so members can't be checked yet. Close and reopen this window in a moment.")
+        imp.hint:SetText("|cff7fb8ffHint:|r no flasks in the trade log since the weekly reset (" .. since .. ").")
     else
-        local others = ""
-        if #h.others > 0 then
-            local list = {}
-            for i = 1, math.min(3, #h.others) do list[i] = h.others[i] end
-            others = " The others went to " .. table.concat(list, ", ") .. (#h.others > 3 and (" and " .. (#h.others - 3) .. " more") or "") .. "."
-        end
-        imp.hint:SetText(string.format("|cff7fb8ffHint:|r %d of this week's %d flasks went to current %s members.%s", h.inGuild, h.total, Guild(), others))
+        imp.hint:SetText(string.format("|cff7fb8ffHint:|r %d flask%s given since the weekly reset (%s), all counted for %s.",
+            h.total, h.total == 1 and "" or "s", since, Guild()))
     end
-    imp.warn:SetText("Local statistics include trades by every character on this account, including alts in other guilds. " ..
-        "The week starts " .. ServerDate("%a %Y-%m-%d %H:%M", s.weekStart) .. " server time.")
+    imp.warn:SetText("")
     local other = GuildInfoSpace()
     local fits, need, max, free = GuildSpaceCheck()
     if fits then
@@ -355,21 +348,7 @@ impWrite:SetScript("OnClick", function()
     if ok then imp:Hide() else Print("Import failed: " .. tostring(msg)) end
 end)
 
-local savedShowOffline
-imp:SetScript("OnShow", function()
-    -- the member hint needs offline members too
-    if GetGuildRosterShowOffline and SetGuildRosterShowOffline then
-        savedShowOffline = GetGuildRosterShowOffline()
-        SetGuildRosterShowOffline(true)
-    end
-    if GuildRoster then GuildRoster() end
-    FillImport()
-    After(2, Safe("importHint", function() if imp:IsShown() then FillImport() end end))
-end)
-imp:SetScript("OnHide", function()
-    if savedShowOffline ~= nil and SetGuildRosterShowOffline then SetGuildRosterShowOffline(savedShowOffline) end
-    savedShowOffline = nil
-end)
+imp:SetScript("OnShow", function() FillImport() end)
 
 -- Asked once after binding a guild that has no record yet, if this character can edit Guild Information
 function ShowImportOffer()
