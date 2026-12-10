@@ -60,7 +60,9 @@ function InitSavedVariables()
     if DB.autoPlace == nil then DB.autoPlace = false end
     DB.forceRaidMode = nil   -- the Override option was removed in 0.12.0
     if DB.recordTrades == nil then DB.recordTrades = true end
-    if DB.askResetOnGroup == nil then DB.askResetOnGroup = true end
+    -- off by default since 0.13; turned off once for installs that still had the old default (on)
+    if DB.askResetOnGroup == nil or not DB.askResetDefaultOff then DB.askResetOnGroup = false end
+    DB.askResetDefaultOff = true
     -- Migrate older tradeMode values: "raid"/"raid_lead"/"group" -> "group", "everyone"/"always" -> "ungrouped"
     if DB.tradeMode == nil then
         DB.tradeMode = "ungrouped"   -- default when not in a group
