@@ -407,8 +407,8 @@ do
 
     -- Easter egg: the <SoulShatter> logo, left of the close button, on the Guild tab for characters with guild mode on while that guild is bound
     local guildLogo = statsFrame:CreateTexture(nil, "OVERLAY")
-    guildLogo:SetSize(52, 52)
-    guildLogo:SetPoint("TOPRIGHT", sClose, "TOPLEFT", 2, -2)
+    guildLogo:SetSize(48, 48)
+    guildLogo:SetPoint("TOPRIGHT", sClose, "TOPLEFT", 2, -6)
     guildLogo:SetTexture("Interface\\AddOns\\OnlyFlasks\\Media\\SoulShatter")
     guildLogo:Hide()
 
