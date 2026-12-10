@@ -138,21 +138,18 @@ local function WaitingText(g)
     return waiting .. " unwritten flask(s) for <" .. g.bound .. "> will be set aside. "
 end
 
--- name: a typed guild name, or nil for this character's guild
-function AskBindGuild(name)
+-- Only this character's guild can be bound; asks before binding or changing the bound guild
+function AskBindGuild()
     local g = ACCOUNT_DB.guild
-    name = NormalizeGuildName(name) or CurrentGuild()
-    if not name then Print("Type a guild name, or log in a character that is in the guild."); return end
+    local name = CurrentGuild()
+    if not name then Print("This character is not in a guild. Log in a character that is a member of the guild to bind it."); return end
     if g.bound and g.bound:lower() == name:lower() then Print("Guild sync is already bound to <" .. g.bound .. ">."); return end
-    local cur = CurrentGuild()
-    local note = (cur and cur:lower() == name:lower()) and "" or
-        ("This character is not in <" .. name .. ">; check the spelling. ")
     ShowChoice({
         text = g.bound and ("Bind guild sync to <" .. name .. "> instead of <" .. g.bound .. ">?")
             or ("Bind guild sync to <" .. name .. ">?"),
-        sub = note .. (g.bound and WaitingText(g) or "") .. "Statistics count towards this guild for every character on this account. Guild mode stays as set on each character.",
+        sub = (g.bound and WaitingText(g) or "") .. "Statistics count towards this guild for every character on this account. Guild mode stays as set on each character.",
         buttons = {
-            { label = "Bind", fn = function() BindGuild(name); if RefreshGuildOptions then RefreshGuildOptions() end end },
+            { label = "Bind", fn = function() BindGuild(); if RefreshGuildOptions then RefreshGuildOptions() end end },
             { label = "Cancel" },
         },
     })
@@ -399,15 +396,9 @@ local boundText = OptLabel("Bound guild", -110)
 local unbindBtn = OptButton("Unbind", 344, -106, 80, function() AskUnbindGuild() end)
 local boundSub = opt:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 boundSub:SetPoint("TOPLEFT", 20, -124); boundSub:SetText("Statistics count towards this guild.")
-local guildBox = Box("OnlyFlasksGuildBindName", opt, 300)
-guildBox:SetPoint("TOPLEFT", 22, -142)
-local function BindTyped()
-    local n = guildBox:GetText()
-    guildBox:ClearFocus()
-    if NormalizeGuildName(n) then AskBindGuild(n) else Print("Type a guild name to bind.") end
-end
-guildBox:SetScript("OnEnterPressed", BindTyped)
-OptButton("Bind", 344, -142, 80, BindTyped)
+OptLabel("Change guild", -146)
+-- binding is limited to this character's guild
+local bindBtn = OptButton("", 134, -142, 290, function() AskBindGuild() end)
 local resetText = OptLabel("Weekly reset", -174)
 resetText:SetWidth(290)
 OptLabel("Fallback", -202)
@@ -513,9 +504,13 @@ function RefreshGuildOptions()
     for _, cb in ipairs(optChecks) do cb:SetChecked(cb.get() and true or false) end
     boundText:SetText(g.bound and ("<" .. g.bound .. ">") or "|cff9a9a9anot bound|r")
     if g.bound then unbindBtn:Enable() else unbindBtn:Disable() end
-    if not guildBox.filled then
-        guildBox:SetText(CurrentGuild() or "")   -- this character's guild, ready to bind; type another name to change it
-        guildBox.filled = true
+    local cur = CurrentGuild()
+    if not cur then
+        bindBtn:SetText("Not in a guild on this character"); bindBtn:Disable()
+    elseif g.bound and g.bound:lower() == cur:lower() then
+        bindBtn:SetText("Bound to this character's guild"); bindBtn:Disable()
+    else
+        bindBtn:SetText("Bind to <" .. cur .. ">"); bindBtn:Enable()
     end
     resetText:SetText(DescribeReset())
     dayBtn:SetText(WEEKDAYS[g.fallbackDay] or "?")
@@ -526,7 +521,7 @@ function RefreshGuildOptions()
     blockList.Fill(RelayBlockedNames(), "/of relay blocked")
     if RefreshStats then RefreshStats() end
 end
-opt:SetScript("OnShow", function() guildBox.filled = nil; RefreshGuildOptions() end)
+opt:SetScript("OnShow", function() RefreshGuildOptions() end)
 
 function ShowGuildOptions(force)
     if opt:IsShown() and not force then opt:Hide() else opt:Show() end
@@ -554,7 +549,7 @@ function GuildSlash(rest)
             if p then Print("Guild Information: " .. BuildBlock(p)) else Print("No OnlyFlasks record found in Guild Information.") end
         end))
     elseif sub == "bind" then
-        AskBindGuild(arg ~= "" and arg or nil)
+        AskBindGuild()
     elseif sub == "unbind" then
         AskUnbindGuild()
     elseif sub == "import" or sub == "start" then
@@ -587,7 +582,7 @@ function GuildSlash(rest)
         Print(string.format("Backup #%d from %s by %s:", n, e.stamp, tostring(e.by)))
         for line in ((e.text or "") .. "\n"):gmatch("(.-)\n") do Print("  " .. line) end
     else
-        Print("/of sync [status|on|off|now|read|bind [guild name]|unbind|import|options|cooldown <s>|reset <day> [hour]|backup [n]]")
+        Print("/of sync [status|on|off|now|read|bind|unbind|import|options|cooldown <s>|reset <day> [hour]|backup [n]]  (bind = this character's guild)")
     end
     if RefreshGuildOptions then RefreshGuildOptions() end
     if RefreshStats then RefreshStats() end

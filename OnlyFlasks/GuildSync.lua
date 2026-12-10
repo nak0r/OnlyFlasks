@@ -283,14 +283,6 @@ function InBoundGuild()
     return cur ~= nil and g.bound ~= nil and cur:lower() == g.bound:lower()
 end
 
--- Trims spaces and the <> around a typed guild name
-function NormalizeGuildName(name)
-    name = (name or ""):match("^%s*(.-)%s*$")
-    name = name:gsub("^<%s*", ""):gsub("%s*>$", "")
-    if name == "" then return nil end
-    return name
-end
-
 function CanWriteGuildInfo()
     return InBoundGuild() and CanEditGuildInfo ~= nil and CanEditGuildInfo() and true or false
 end
@@ -624,11 +616,8 @@ end
 function SetGuildMode(on)
     CHAR_DB.guildMode = on and true or false
     if on then
-        local cur = CurrentGuild()
-        if not G().bound and cur then
-            G().bound = cur
-            Print("Guild sync bound to <" .. cur .. "> for every character on this account.")
-        end
+        -- the first bind asks too (AskBindGuild lives in UI_Guild.lua)
+        if not G().bound and CurrentGuild() and AskBindGuild then AskBindGuild() end
         RefreshGuildData("guild-mode-on")
     end
     Dbg(L_INFO, "GSYNC", "guild mode %s for %s", on and "on" or "off", tostring(UnitName("player")))
@@ -645,13 +634,11 @@ local function SetAside(g)
     GS.view, GS.conflict, GS.askedConflict, GS.infoLoaded = nil, nil, {}, false
 end
 
-function BindGuild(name)
+-- Binds to this character's guild only: a guild you are not in on this character can't be bound
+function BindGuild()
     local g = G()
-    name = NormalizeGuildName(name)
+    local name = CurrentGuild()
     if not name or (g.bound and g.bound:lower() == name:lower()) then return end
-    -- use the game's spelling when this character is in that guild
-    local cur = CurrentGuild()
-    if cur and cur:lower() == name:lower() then name = cur end
     SetAside(g)
     g.bound = name
     Print("Guild sync bound to <" .. name .. ">. Statistics count towards this guild.")
