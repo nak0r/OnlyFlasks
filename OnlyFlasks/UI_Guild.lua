@@ -505,9 +505,8 @@ end
 local REC_INFO_Y = REC_Y - 42 - 3 * 22 - 6
 local recTotal = syncPage:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 recTotal:SetPoint("TOPLEFT", 20, REC_INFO_Y); recTotal:SetWidth(420); recTotal:SetJustifyH("LEFT")
-local recInfo = syncPage:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-recInfo:SetPoint("TOPLEFT", 20, REC_INFO_Y - 20); recInfo:SetWidth(420); recInfo:SetJustifyH("LEFT")
-recInfo:SetSpacing(3)
+local recInfo = MakeKVList(syncPage, 420)
+recInfo:SetPoint("TOPLEFT", 20, REC_INFO_Y - 22)
 
 -- the same notice and buttons as the statistics window's Guild tab (without Group/Self)
 local recNotice = CreateFrame("Frame", nil, syncPage)
@@ -534,7 +533,7 @@ end
 local recBottom = 0     -- how far down the record section reaches (for the window height)
 
 local function FillRecord()
-    local v, lines, avg = GuildRecordInfo()
+    local v, rows, avg = GuildRecordInfo()
     local DASH = "|cff6f6f6f–|r"
     for _, key in ipairs(FLASK_ORDER) do
         local r = recRows[key]
@@ -556,11 +555,10 @@ local function FillRecord()
     else
         recTotal:SetText("|cff9a9a9aNo guild flask record to show yet.|r")
     end
-    recInfo:SetText(table.concat(lines, "\n"))
+    local infoH = recInfo:Set(rows)
 
-    -- notice and buttons under the status lines
-    local infoText = recInfo:GetText() or ""
-    local y = REC_INFO_Y - 20 - ((infoText ~= "") and ((recInfo:GetStringHeight() or 12) + 10) or 0)
+    -- notice and buttons under the status rows
+    local y = REC_INFO_Y - 22 - ((infoH > 0) and (infoH + 10) or 0)
     local notice, actions = GuildTabState()
     if notice then
         local s = NOTICE_STYLE[notice.style] or NOTICE_STYLE.info

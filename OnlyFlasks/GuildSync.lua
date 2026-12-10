@@ -453,28 +453,10 @@ end
 -- What the statistics window and the Guild Sync options show: the record as of now (month and week
 -- rolled over), its status lines and its averages
 function GuildRecordInfo()
-    local role = GuildRole()
-    local g = G()
     local record, snap = GuildRecordForDisplay()
     local v = CurrentView(record)
-    local lines = {}
-    if (role == "writer" or role == "relay" or role == "viewer") and (v or g.last) then lines = GuildStatusLines() end
-    if role == "relay" and RELAY_ENABLED and RelayStatusLines then
-        for _, l in ipairs(RelayStatusLines()) do lines[#lines + 1] = l end
-    end
-    if snap and v then
-        -- not read live: the numbers come from the last sync by a character in the bound guild
-        lines[#lines + 1] = string.format("Last synced %s by %s · month and week as of then",
-            date("%Y-%m-%d %H:%M", snap.at), tostring(snap.by))
-        if v.S then lines[#lines + 1] = string.format("Guild record <%s>: began %s · write #%d by %s",
-            tostring(g.bound), FormatYMD(v.B), v.S or 0, tostring(v.W or "?")) end
-    end
     local avg = GuildAverages(v)
-    if avg then
-        lines[#lines + 1] = string.format("|cff8fb8ffAverages over %d completed week(s) and %d completed month(s) since %s|r",
-            avg.weeks, avg.months, FormatYMD(v.B))
-    end
-    return v, lines, avg
+    return v, GuildStatusRows(v, snap, avg), avg
 end
 
 local function AckBatches(batches)
@@ -537,6 +519,9 @@ function ReadGuildInfo(source)
     NoteEditor()
     local parsed = ParseBlock(text)
     local g = G()
+    if parsed and not parsed.legacy and (not g.seen or g.seen.S ~= parsed.S) then
+        g.seen = { S = parsed.S, at = time() }      -- when this account first saw this write
+    end
     ConfirmInflight(parsed)
     GS.view = parsed
 
@@ -689,11 +674,15 @@ function WriteGuildInfo(trigger, opts)
             math.max(#newText, refLen), MAX_INFO)
         Print("|cffff4040" .. msg .. "|r")
         Dbg(L_ERR, "GSYNC", "%s", msg)
+        GS.spaceProblem = math.max(#newText, refLen) - MAX_INFO
+        if RefreshStats then RefreshStats() end
         return false, msg
     end
 
     Backup(text, trigger)
     SetGuildInfoText(newText)
+    GS.spaceProblem = nil
+    g.seen = { S = block.S, at = time() }
     GS.lastWriteAt = GetTime()
     GS.lastTrigger = (trigger or "sync") .. " @ " .. date("%H:%M:%S")
     g.pending, g.pendingBy = NewDelta(), nil
@@ -853,51 +842,126 @@ end
 ---------------------------------------------------------------------
 -- Status text for the stats window and /of sync status
 ---------------------------------------------------------------------
-function GuildStatusLines()
+-- Status rows for the Guild tab and the Guild Sync options: { label, value, sub?, color? } each.
+-- color: "bad" (red label and value), "good" (green value), "warn" (orange value).
+function FriendlyYMD(ymd)
+    local y, m, d = tostring(ymd or ""):match("^(%d%d%d%d)(%d%d)(%d%d)$")
+    if not y then return tostring(ymd or "?") end
+    local t = time({ year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = 12 })
+    return tonumber(d) .. " " .. date("%b %Y", t)
+end
+
+function FriendlyTime(t)
+    if not t then return nil end
+    local today, that = date("%Y%m%d"), date("%Y%m%d", t)
+    if that == today then return "today " .. date("%H:%M", t) end
+    if that == date("%Y%m%d", time() - 86400) then return "yesterday " .. date("%H:%M", t) end
+    return tonumber(date("%d", t)) .. " " .. date("%b %H:%M", t)
+end
+
+local function Plural(n, word) return n .. " " .. word .. (n == 1 and "" or "s") end
+
+local function ProblemRow(role)
     local g = G()
-    local lines = {}
-    local role = GuildRole()
-    local v = GS.view
-    local bound = g.bound and ("<" .. g.bound .. ">") or "(none)"
-    if v then
-        if v.legacy then
-            lines[#lines + 1] = string.format("Guild record %s: began %s · from the test build, upgraded on the next write", bound, FormatYMD(v.B))
+    local c = GS.conflict
+    local writer = (role == "writer")
+    if c and InBoundGuild() then
+        local title, sub
+        if c.kind == "missing" then
+            title = "Record missing from Guild Information · sync paused"
+            sub = writer and "Click Resolve to put it back." or "An officer needs to put it back."
+        elseif c.kind == "older" then
+            title = string.format("Guild Information has an older record (#%d) · sync paused", c.block and c.block.S or 0)
+            sub = string.format("Last confirmed #%d. %s", g.last and g.last.S or 0, writer and "Click Resolve." or "An officer needs to resolve it.")
         else
-            lines[#lines + 1] = string.format("Guild record %s: began %s · write #%d by %s", bound, FormatYMD(v.B), v.S or 0, tostring(v.W or "?"))
+            title = "Record changed by hand · sync paused"
+            sub = "The numbers differ from the last confirmed write."
+            if c.block and g.last then
+                for _, k in ipairs(FLASK_ORDER) do
+                    local a, b = c.block.T[k] or 0, g.last.T[k] or 0
+                    if a ~= b then
+                        sub = string.format("Write #%d shows %d %s; last confirmed %d.", c.block.S or 0, a, FLASKS[k].short, b)
+                        break
+                    end
+                end
+            end
+            sub = sub .. (writer and " Click Resolve." or " An officer needs to resolve it.")
+        end
+        return { label = "Problem", value = title, sub = sub, color = "bad" }
+    end
+    if GS.spaceProblem and writer then
+        return { label = "Problem", value = "Guild Information is full · nothing written",
+            sub = "Remove at least " .. GS.spaceProblem .. " characters from Guild Information.", color = "bad" }
+    end
+end
+
+function GuildStatusRows(v, snap, avg)
+    local g = G()
+    local role = GuildRole()
+    local me = UnitName("player")
+    local rows = {}
+    local p = ProblemRow(role)
+    if p then rows[#rows + 1] = p end
+    if v then
+        rows[#rows + 1] = { label = "Record", value = string.format("<%s>, started %s%s", tostring(g.bound), FriendlyYMD(v.B),
+            v.legacy and " (from the test build; upgraded on the next write)" or "") }
+        if v.S and v.S > 0 then
+            local seen = g.seen and g.seen.S == v.S and FriendlyTime(g.seen.at)
+            rows[#rows + 1] = { label = "Last write", value = string.format("#%d by %s%s", v.S, tostring(v.W or "?"), seen and (", " .. seen) or "") }
+        end
+        if snap then
+            rows[#rows + 1] = { label = "Shown from", value = string.format("the copy %s synced %s", tostring(snap.by), FriendlyTime(snap.at) or "") }
+        end
+        if avg then
+            if avg.weeks >= 1 or avg.months >= 1 then
+                rows[#rows + 1] = { label = "Averages", value = string.format("over %s and %s", Plural(avg.weeks, "full week"), Plural(avg.months, "full month")) }
+            else
+                rows[#rows + 1] = { label = "Averages", value = "after the first full week" }
+            end
         end
     end
-    lines[#lines + 1] = string.format("Week since %s · Month: %s", ServerDate("%a %Y-%m-%d %H:%M", WeekStart()) .. " server", ServerDate("%b %Y"))
     if role == "writer" then
         local unwritten = DeltaTotal(g.pending) + (g.inflight and DeltaTotal(g.inflight.delta) or 0)
-        local rem = CooldownRemaining()
-        local s = "Queued: " .. (unwritten ~= 0 and ("|cffff9900" .. unwritten .. " flask(s) waiting to be written|r") or "none")
-        if g.inflight then s = s .. " · write #" .. g.inflight.S .. " waiting to show up" end
-        if unwritten ~= 0 and rem > 0 then s = s .. string.format(" · next write in %ds", math.ceil(rem)) end
-        lines[#lines + 1] = s
-        local outside, names = QueuedFromOutside()
+        local value
+        if g.inflight then
+            value = "write #" .. g.inflight.S .. " waiting to show up"
+            if DeltaTotal(g.pending) ~= 0 then value = "|cffff9900" .. Plural(DeltaTotal(g.pending), "flask") .. "|r, " .. value end
+        elseif unwritten ~= 0 then
+            local rem = CooldownRemaining()
+            value = "|cffff9900" .. Plural(unwritten, "flask") .. "|r" .. ((GS.conflict or GS.spaceProblem) and ", waiting until the problem is resolved"
+                or (rem > 0 and string.format(", next write in %d:%02d", math.floor(rem / 60), math.ceil(rem) % 60) or ", writing now"))
+        else
+            value = "none"
+        end
+        local outside = QueuedFromOutside()
+        local sub
         if outside > 0 then
-            lines[#lines + 1] = "|cffff9900Includes " .. outside .. " queued by characters that can't write: " .. table.concat(names, ", ") .. "|r"
+            local _, names = QueuedFromOutside()
+            sub = (outside == unwritten and "all" or tostring(outside)) .. " of them from " .. table.concat(names, ", "):gsub(" %(%d+%)", "")
         end
-        lines[#lines + 1] = "Permission: |cff20ff20can edit Guild Information|r"
-        if RELAY_ENABLED then
-            lines[#lines + 1] = "Relay: " .. (CHAR_DB.relay and "|cff20ff20on|r" or "off") .. string.format(" · %d trusted character(s)", Len(g.trusted))
-        end
+        rows[#rows + 1] = { label = "Queued", value = value, sub = sub }
         local other, block, max = GuildInfoSpace()
-        lines[#lines + 1] = string.format("Guild Info space: %d / %d (guild text %d, flask record %d)", other + block, max, other, block)
-    elseif role == "relay" then
-        lines[#lines + 1] = "Permission: |cffff4040this rank can't edit Guild Information|r"
+        rows[#rows + 1] = { label = "Space", value = string.format("%d of %d characters used", other + block, max) }
+        rows[#rows + 1] = { label = "Access", value = me .. " can edit Guild Information", color = "good" }
+    elseif role == "viewer" or role == "otherguild" or role == "noguild" or role == "relay" then
+        local editor = AccountEditor()
+        rows[#rows + 1] = { label = "Access", value = string.format("%s can't edit <%s> Guild Information", me, tostring(g.bound)), color = "warn",
+            sub = editor and (editor .. " writes for this account") or "No character on this account can, so trades count locally only" }
     end
-    if GS.conflict then
-        local k = GS.conflict.kind
-        local txt = (k == "missing" and "the flask record is missing from Guild Information")
-            or (k == "older" and "Guild Information has an older flask record")
-            or "the flask record in Guild Information was edited by hand"
-        lines[#lines + 1] = "|cffff4040Problem: " .. txt .. (role == "writer" and " (sync paused)" or "") .. "|r"
+    if role == "relay" and RELAY_ENABLED and RelayStatusLines then
+        for _, l in ipairs(RelayStatusLines()) do rows[#rows + 1] = { label = "Relay", value = l } end
     end
-    if GS.lastReadAt and role ~= "writer" then
-        lines[#lines + 1] = "Read from Guild Information at " .. date("%H:%M", GS.lastReadAt)
+    return rows
+end
+
+-- Plain text of the status rows, for /of sync status
+function GuildStatusLines()
+    local v, rows = GuildRecordInfo()
+    local out = {}
+    for _, r in ipairs(rows) do
+        out[#out + 1] = r.label .. ": " .. r.value .. (r.sub and (" (" .. r.sub .. ")") or "")
     end
-    return lines
+    return out
 end
 
 function FormatYMD(s)

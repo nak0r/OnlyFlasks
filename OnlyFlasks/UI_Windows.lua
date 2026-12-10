@@ -241,6 +241,42 @@ do
     end
 end
 
+-- A list of labelled rows (grey label on the left, value on the right, an optional grey second line).
+-- rows = { { label, value, sub?, color? } }; color "bad" = red, "good" = green, "warn" = orange.
+-- Returns the list; list:Set(rows) lays them out and returns the height used.
+function MakeKVList(parent, width)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetWidth(width); f:SetHeight(1)
+    local labels, values = {}, {}
+    local VALUE_X = 84
+    local COLOR = { bad = "|cffff4040", good = "|cff20ff20", warn = "|cffff9900" }
+    function f:Set(rows)
+        local y = 0
+        for i, r in ipairs(rows) do
+            local l, v = labels[i], values[i]
+            if not l then
+                l = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+                l:SetWidth(VALUE_X - 8); l:SetJustifyH("LEFT")
+                v = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                v:SetWidth(width - VALUE_X); v:SetJustifyH("LEFT"); v:SetSpacing(2)
+                labels[i], values[i] = l, v
+            end
+            local c = COLOR[r.color]
+            l:SetText((r.color == "bad" and "|cffff4040" or "|cff9a9a9a") .. r.label .. "|r")
+            v:SetText((c and (c .. r.value .. "|r") or r.value) .. (r.sub and ("\n|cff9a9a9a" .. r.sub .. "|r") or ""))
+            l:ClearAllPoints(); l:SetPoint("TOPLEFT", 0, -y)
+            v:ClearAllPoints(); v:SetPoint("TOPLEFT", VALUE_X, -y)
+            l:Show(); v:Show()
+            y = y + math.max(v:GetStringHeight() or 12, l:GetStringHeight() or 12) + 5
+        end
+        for i = #rows + 1, #labels do labels[i]:Hide(); values[i]:Hide() end
+        local h = (#rows > 0) and (y - 5) or 0
+        f:SetHeight(math.max(1, h))
+        return h
+    end
+    return f
+end
+
 -- What the Guild tab shows below the numbers for this character: a notice and its buttons.
 -- report = true marks Group/Self, options = true the "Guild sync options" shortcut (the options tab
 -- leaves both out). Shared by the statistics window and Options > Guild Sync.
@@ -274,11 +310,14 @@ function GuildTabState()
         local queued = DeltaTotal(g.pending)
         for _, b in pairs(g.outbox or {}) do queued = queued + DeltaTotal(b.delta) end
         local editor = AccountEditor()
-        local known = g.last ~= nil and editor ~= nil
-        notice = N("warn", known and ("Trades here are queued for <" .. tostring(g.bound) .. ">") or ("Trades here count locally only"),
-            known and string.format("%s is not in <%s>. Raid flask trades on this character are queued and added to the guild record the next time %s (or another character on this account that can edit its Guild Information) syncs.%s",
-                me, tostring(g.bound), editor, queued ~= 0 and ("\n|cffff9900Queued now: " .. queued .. " flask(s).|r") or "")
-            or string.format("%s is not in <%s>, and no character on this account that can edit its Guild Information has synced yet, so trades here count toward local statistics only.", me, tostring(g.bound)))
+        if g.last ~= nil and editor ~= nil then
+            notice = N("warn", queued ~= 0 and string.format("Queued for <%s>: %d flask%s", tostring(g.bound), queued, queued == 1 and "" or "s")
+                    or ("Trades here are queued for <" .. tostring(g.bound) .. ">"),
+                string.format("%s isn't in the guild. %s will add these the next time it logs in.", me, editor))
+        else
+            notice = N("warn", "Trades here count locally only",
+                string.format("%s isn't in <%s>, and no character on this account that can edit its Guild Information has synced yet.", me, tostring(g.bound)))
+        end
         if role == "otherguild" then
             Actions({ { label = "Bind to <" .. tostring(CurrentGuild()) .. ">", w = 180, fn = function() AskBindGuild() end }, options })
         else
@@ -288,11 +327,7 @@ function GuildTabState()
         notice = N("info", "Reading Guild Information...", "This takes a few seconds after logging in.")
         Actions({ refresh })
     elseif GS.conflict and role == "writer" then
-        local k = GS.conflict.kind
-        notice = N("bad", "Guild sync paused",
-            (k == "missing" and "The flask record is missing from Guild Information.")
-            or (k == "older" and "Guild Information has an older flask record than the last one confirmed.")
-            or "The flask record in Guild Information was changed by hand.")
+        -- the problem itself is the first status row
         Actions({ group, self_, { label = "Resolve...", w = 90, fn = function() ShowGuildConflictPopup(GS.conflict) end }, refresh, left = 2 })
     elseif not v and not g.last then
         if role == "writer" then
@@ -311,14 +346,13 @@ function GuildTabState()
         Actions({ group, self_, { label = "Send via relay", w = 110, fn = function() RelayTick(true); Print("Looking for an officer to send your flask counts to.") end }, left = 2 })
     else -- viewer: in the guild without edit rights
         local editor = AccountEditor()
+        local queued = DeltaTotal(g.pending)
         if editor then
-            local queued = DeltaTotal(g.pending)
-            notice = N("warn", "Trades here are queued for <" .. tostring(g.bound) .. ">",
-                string.format("%s can't edit Guild Information. Raid flask trades on this character are queued and added to the guild record the next time %s (or another character on this account that can edit it) syncs.%s",
-                    me, editor, queued ~= 0 and ("\n|cffff9900Queued now: " .. queued .. " flask(s).|r") or ""))
+            notice = N("warn", queued ~= 0 and string.format("Queued for <%s>: %d flask%s", tostring(g.bound), queued, queued == 1 and "" or "s")
+                    or ("Trades here are queued for <" .. tostring(g.bound) .. ">"),
+                string.format("%s can't edit Guild Information. %s will add these the next time it logs in.", me, editor))
         else
-            notice = N("info", "Viewing only",
-                me .. " can't edit Guild Information, and no character on this account that can has synced yet, so trades here count toward local statistics only.")
+            notice = N("info", "Viewing only", "Trades here count locally only.")
         end
         Actions({ group, self_, refresh, left = 2 })
     end
@@ -447,6 +481,9 @@ do
     statsFrame.info:SetJustifyH("LEFT")
     statsFrame.info:SetJustifyV("TOP")
     statsFrame.info:SetSpacing(3)
+    statsFrame.kv = MakeKVList(statsFrame, 448)
+    statsFrame.kv:SetPoint("TOPLEFT", statsFrame.total, "BOTTOMLEFT", 0, -8)
+    local kvHeight = 0
 
     -- notice box (blue = information, orange = warning, red = problem)
     local notice = CreateFrame("Frame", nil, statsFrame)
@@ -569,7 +606,7 @@ do
     local function RefreshGuild()
         local role = GuildRole()
         local g = ACCOUNT_DB.guild
-        local v, lines, avg = GuildRecordInfo()
+        local v, rows, avg = GuildRecordInfo()
         local h = 0
         Vis(viewOnly, role == "viewer")
         local DASH = "|cff6f6f6f–|r"
@@ -589,7 +626,8 @@ do
                 .. (avg.totalWeek and (" · " .. avg.totalWeek .. " per week") or "") .. "|r"
         end
         statsFrame.total:SetText(totalText)
-        statsFrame.info:SetText(table.concat(lines, "\n"))
+        statsFrame.info:SetText("")
+        kvHeight = statsFrame.kv:Set(rows)
 
         local notice, actions = GuildTabState()
         if notice then h = ShowNotice(notice.style, notice.title, notice.text) end
@@ -622,11 +660,18 @@ do
         notice:Hide()
         if tab ~= "guild" then viewOnly:Hide() end
         local noticeH = (tab == "local") and RefreshLocal() or RefreshGuild()
-        -- size the window to fit what is shown
-        local infoText = statsFrame.info:GetText() or ""
-        local infoH = (infoText ~= "") and (statsFrame.info:GetStringHeight() or 14) or 0
+        -- size the window to fit what is shown: the "counting since" line on Local, the status rows on Guild
+        local infoH, below
+        if tab == "guild" then
+            statsFrame.kv:Show(); statsFrame.info:Hide()
+            infoH, below = kvHeight + 2, statsFrame.kv
+        else
+            statsFrame.kv:Hide(); statsFrame.info:Show()
+            local infoText = statsFrame.info:GetText() or ""
+            infoH, below = (infoText ~= "") and (statsFrame.info:GetStringHeight() or 14) or 0, statsFrame.info
+        end
         notice:ClearAllPoints()
-        notice:SetPoint("TOPLEFT", statsFrame.info, "BOTTOMLEFT", 0, infoH > 0 and -10 or 0)
+        notice:SetPoint("TOPLEFT", below, "BOTTOMLEFT", 0, infoH > 0 and -10 or 0)
         local height = -ROWS_BOTTOM + 6 + 16 + 6 + infoH + (noticeH > 0 and (noticeH + 10) or 0) + 50
         statsFrame:SetHeight(math.max(260, height))
     end
