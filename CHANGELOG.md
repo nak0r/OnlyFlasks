@@ -9,6 +9,7 @@ All notable changes to OnlyFlasks are listed here, newest first. The format foll
 
 ### Changed
 - **Raid reset settings are clearer** (Options › Guild Sync): the rows are now **Weekly raid reset** and, below it, **Fallback** (the raid reset day and hour to use when none was detected). The Fallback row says whether it is in use (only until a character on the account has been saved to a raid, after which the reset detected from the lockout is used). Hovering the row or its buttons explains what it does. Right-click a button to step back.
+- **"Viewing only" notice** on the Guild tab now reads "Trades count locally only until you have sufficient rank."
 
 ## [1.0.0] - 2026-12-12
 

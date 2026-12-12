@@ -352,7 +352,7 @@ function GuildTabState()
                     or ("Trades here are queued for <" .. tostring(g.bound) .. ">"),
                 string.format("%s can't edit Guild Information. %s will add these the next time it logs in.", me, editor))
         else
-            notice = N("info", "Viewing only", "Trades here count locally only.")
+            notice = N("info", "Viewing only", "Trades count locally only until you have sufficient rank.")
         end
         Actions({ group, self_, refresh, left = 2 })
     end
