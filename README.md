@@ -168,7 +168,7 @@ WTF\Account\<ACCOUNT>\SavedVariables\OnlyFlasks.lua
 
 - **`OnlyFlasksCharDB`**: Account-wide record, last 10 archived sessions, overrides, trinket mappings, settings, and debug log (last 500 lines). Non-trade lines found in the record are kept aside in `strayLog`.
 - **`OnlyFlasksAccountDB`**: Lifetime and periodic (`Day`/`Week`/`Month`/`Year`) flask statistics (only trades made in a raid), plus the guild sync data under `guild`: bound guild, unwritten flasks, the last confirmed and last synced record, the account's characters that can edit Guild Information, weekly reset settings and the last 10 Guild Information backups.
-- **`OnlyFlasksDB`**: Legacy pre-`0.10.5` table migrated once automatically.
+- **`OnlyFlasksDB`**: Old table name, migrated once automatically if present.
 
 Per character (`WTF\Account\<ACCOUNT>\<Realm>\<Character>\SavedVariables\OnlyFlasks.lua`):
 

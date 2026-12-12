@@ -207,7 +207,7 @@ local function ParseRecord(inner)
         end
     end
     if not (b.B and hasT) then return nil end
-    b.legacy = legacy        -- a block from the 0.11 test build: only B and T carry over
+    b.legacy = legacy        -- a block in the older format (no S): only B and T carry over
     return b
 end
 
@@ -426,7 +426,7 @@ function GuildOnFlasksGiven(key, n, t)
     return G().bound
 end
 
--- entry.gc: the guild the trade was counted toward (true in entries from before 0.13.1)
+-- entry.gc: the guild the trade was counted toward (true in older entries)
 function GuildOnFlasksReturned(entry, key, n)
     if not entry.gc then return end
     local bound = G().bound
@@ -1039,7 +1039,7 @@ function GuildStatusRows(v, snap, avg)
     if p then rows[#rows + 1] = p end
     if v then
         rows[#rows + 1] = { label = "Record", value = string.format("<%s>, started %s%s", tostring(g.bound), FriendlyYMD(v.B),
-            v.legacy and " (from the test build; upgraded on the next write)" or "") }
+            v.legacy and " (older format; upgraded on the next write)" or "") }
         if v.S and v.S > 0 then
             local seen = g.seen and g.seen.S == v.S and FriendlyTime(g.seen.at)
             rows[#rows + 1] = { label = "Last write", value = string.format("#%d by %s%s", v.S, tostring(v.W or "?"), seen and (", " .. seen) or "") }
