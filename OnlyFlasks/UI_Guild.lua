@@ -863,7 +863,7 @@ function GuildSlash(rest)
         if found then
             g.fallbackDay = found
             g.fallbackHour = math.min(23, tonumber(hour) or 0)
-            Print(string.format("Fallback weekly reset: %s %02d:00 server time. Now using: %s", WEEKDAYS[found], g.fallbackHour, DescribeReset()))
+            Print(string.format("Fallback weekly raid reset: %s %02d:00 server time. Now using: %s", WEEKDAYS[found], g.fallbackHour, DescribeReset()))
         else
             Print("Usage: /of sync reset <day> [hour]   e.g. /of sync reset wed 0. Now using: " .. DescribeReset())
         end

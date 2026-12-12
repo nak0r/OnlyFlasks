@@ -8,7 +8,7 @@ All notable changes to OnlyFlasks are listed here, newest first. The format foll
 - **Guild averages too low early on**: the week and month the guild record began in were counted as full even when the record only covered part of them (a record started on 30 November counted November as a full month and the week of 24 November as a full week). Averages now count only weeks and months the record covers from their first day. Avg/mo shows "—" until the first full month is over, and the Averages row no longer mentions "0 full months".
 
 ### Changed
-- **Fallback reset setting is clearer** (Options › Guild Sync): the row is now called **Fallback reset** and says whether it is in use (only until a character on the account has been saved to a raid, after which the reset detected from the lockout is used). Hovering the row or its buttons explains what it does. Right-click a button to step back.
+- **Raid reset settings are clearer** (Options › Guild Sync): the rows are now **Weekly raid reset** and, below it, **Fallback** (the raid reset day and hour to use when none was detected). The Fallback row says whether it is in use (only until a character on the account has been saved to a raid, after which the reset detected from the lockout is used). Hovering the row or its buttons explains what it does. Right-click a button to step back.
 
 ## [1.0.0] - 2026-12-12
 
