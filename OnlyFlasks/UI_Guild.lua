@@ -464,18 +464,19 @@ function BindButtonWidth(guild)
     if own and own > w then w = own end
     return math.min(310, math.ceil(w + 24))
 end
-local resetText = OptLabel(syncPage, "Weekly reset", -94)
+local resetText = OptLabel(syncPage, "Weekly raid reset", -94)
 resetText:SetWidth(300)
--- Fallback weekly reset: only used until a raid lockout on this account shows the real reset time
+-- Fallback weekly raid reset: only used until a raid lockout on this account shows the real reset time
 -- (the detected time is kept from then on). Left-click steps forward, right-click steps back.
-OptLabel(syncPage, "Fallback reset", -122)
+OptLabel(syncPage, "Fallback", -122)
 local function FallbackTooltip(self)
     local _, source = ResetAnchor()
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:AddLine("Fallback weekly reset")
-    GameTooltip:AddLine("The raid week (the Week column and the weekly averages) starts at the weekly reset. "
-        .. "OnlyFlasks reads the real reset time from raid lockouts. Until a character on this account "
-        .. "has been saved to a raid, it uses this day and hour (server time) instead.", 1, 1, 1, true)
+    GameTooltip:AddLine("Fallback weekly raid reset")
+    GameTooltip:AddLine("The day and hour your raid lockouts reset each week. The raid week (the Week column "
+        .. "and the weekly averages) starts then. OnlyFlasks reads the real reset time from raid lockouts; "
+        .. "until a character on this account has been saved to a raid, it uses this day and hour "
+        .. "(server time) instead.", 1, 1, 1, true)
     GameTooltip:AddLine(" ")
     if source == "lockout" then
         GameTooltip:AddLine("Not in use: the reset was detected from a raid lockout.", 0.5, 1, 0.5, true)
@@ -507,6 +508,11 @@ local fbSub = syncPage:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 fbSub:SetPoint("LEFT", hourBtn, "RIGHT", 6, 0); fbSub:SetWidth(146); fbSub:SetJustifyH("LEFT")
 local fbHover = CreateFrame("Frame", nil, syncPage)
 fbHover:SetPoint("TOPLEFT", 20, -118); fbHover:SetSize(110, 20); fbHover:EnableMouse(true)
+-- the Weekly raid reset row explains itself the same way
+local resetHover = CreateFrame("Frame", nil, syncPage)
+resetHover:SetPoint("TOPLEFT", 20, -90); resetHover:SetSize(330, 20); resetHover:EnableMouse(true)
+resetHover:SetScript("OnEnter", FallbackTooltip)
+resetHover:SetScript("OnLeave", function() GameTooltip:Hide() end)
 fbHover:SetScript("OnEnter", FallbackTooltip)
 fbHover:SetScript("OnLeave", function() GameTooltip:Hide() end)
 OptLabel(syncPage, "Sync cooldown", -150)
