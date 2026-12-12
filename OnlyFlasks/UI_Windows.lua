@@ -419,7 +419,7 @@ do
         guildLogo:SetSize(size, size)
         local h = tonumber((GetCVar and GetCVar("gxResolution") or ""):match("%d+x(%d+)")) or 768
         local pixels = size * (statsFrame:GetEffectiveScale() or 1) * h / 768
-        local tex = "Interface\\AddOns\\OnlyFlasks\\Media\\SoulShatter" .. (pixels > 128 and "256" or "128")
+        local tex = "Interface\\AddOns\\OnlyFlasks\\Media\\Logo" .. (pixels > 128 and "256" or pixels > 64 and "128" or "64")
         if tex ~= logoTex then guildLogo:SetTexture(tex); logoTex = tex end
     end
     SetLogoSize(LOGO_SIZES[1])
