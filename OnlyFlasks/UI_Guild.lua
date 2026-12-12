@@ -466,19 +466,49 @@ function BindButtonWidth(guild)
 end
 local resetText = OptLabel(syncPage, "Weekly reset", -94)
 resetText:SetWidth(300)
-OptLabel(syncPage, "Fallback", -122)
-local dayBtn = OptButton(syncPage, "", 134, -118, 100, function()
-    local g = ACCOUNT_DB.guild
-    g.fallbackDay = (g.fallbackDay % 7) + 1
-    RefreshGuildOptions()
-end)
-local hourBtn = OptButton(syncPage, "", 238, -118, 60, function()
-    local g = ACCOUNT_DB.guild
-    g.fallbackHour = (g.fallbackHour + 1) % 24
-    RefreshGuildOptions()
-end)
+-- Fallback weekly reset: only used until a raid lockout on this account shows the real reset time
+-- (the detected time is kept from then on). Left-click steps forward, right-click steps back.
+OptLabel(syncPage, "Fallback reset", -122)
+local function FallbackTooltip(self)
+    local _, source = ResetAnchor()
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine("Fallback weekly reset")
+    GameTooltip:AddLine("The raid week (the Week column and the weekly averages) starts at the weekly reset. "
+        .. "OnlyFlasks reads the real reset time from raid lockouts. Until a character on this account "
+        .. "has been saved to a raid, it uses this day and hour (server time) instead.", 1, 1, 1, true)
+    GameTooltip:AddLine(" ")
+    if source == "lockout" then
+        GameTooltip:AddLine("Not in use: the reset was detected from a raid lockout.", 0.5, 1, 0.5, true)
+    else
+        GameTooltip:AddLine("In use: no raid lockout seen yet on this account.", 1, 0.82, 0, true)
+    end
+    if self.cycles then GameTooltip:AddLine("Left-click: next · Right-click: previous", 0.6, 0.6, 0.6) end
+    GameTooltip:Show()
+end
+local function FallbackButton(x, w, field, n)
+    local b = OptButton(syncPage, "", x, -118, w, nil)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:SetScript("OnClick", function(self, button)
+        local g = ACCOUNT_DB.guild
+        local step = (button == "RightButton") and -1 or 1
+        if field == "fallbackDay" then g.fallbackDay = ((g.fallbackDay or 4) - 1 + step) % n + 1
+        else g.fallbackHour = ((g.fallbackHour or 0) + step) % n end
+        RefreshGuildOptions()
+        if GameTooltip:IsOwned(self) then FallbackTooltip(self) end
+    end)
+    b.cycles = true
+    b:SetScript("OnEnter", FallbackTooltip)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return b
+end
+local dayBtn = FallbackButton(134, 100, "fallbackDay", 7)
+local hourBtn = FallbackButton(238, 60, "fallbackHour", 24)
 local fbSub = syncPage:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-fbSub:SetPoint("LEFT", hourBtn, "RIGHT", 6, 0); fbSub:SetText("server time")
+fbSub:SetPoint("LEFT", hourBtn, "RIGHT", 6, 0); fbSub:SetWidth(146); fbSub:SetJustifyH("LEFT")
+local fbHover = CreateFrame("Frame", nil, syncPage)
+fbHover:SetPoint("TOPLEFT", 20, -118); fbHover:SetSize(110, 20); fbHover:EnableMouse(true)
+fbHover:SetScript("OnEnter", FallbackTooltip)
+fbHover:SetScript("OnLeave", function() GameTooltip:Hide() end)
 OptLabel(syncPage, "Sync cooldown", -150)
 local cdBox = Box("OnlyFlasksGuildCooldown", syncPage, 50, true)
 cdBox:SetPoint("TOPLEFT", 140, -145)
@@ -752,6 +782,11 @@ function RefreshGuildOptions()
     resetText:SetText(DescribeReset())
     dayBtn:SetText(WEEKDAYS[g.fallbackDay] or "?")
     hourBtn:SetText(string.format("%02d:00", g.fallbackHour or 0))
+    if select(2, ResetAnchor()) == "lockout" then
+        fbSub:SetText("server · not in use")
+    else
+        fbSub:SetText("server · |cffffd100in use|r")
+    end
     if not cdBox.editing then cdBox:SetText(tostring(DB.syncCooldown or 120)) end
     backupText:SetText(#g.backups .. " saved copies of Guild Information")
     if trustList then trustList.Fill(RelayTrustedNames(), "/of relay list") end
