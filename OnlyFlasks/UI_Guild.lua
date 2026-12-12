@@ -466,58 +466,30 @@ function BindButtonWidth(guild)
 end
 local resetText = OptLabel(syncPage, "Weekly raid reset", -94)
 resetText:SetWidth(300)
--- Fallback weekly raid reset: only used until a raid lockout on this account shows the real reset time
--- (the detected time is kept from then on). Left-click steps forward, right-click steps back.
-OptLabel(syncPage, "Fallback", -122)
-local function FallbackTooltip(self)
+-- Hovering the row explains where the reset time comes from. The fallback (used until a raid lockout on this
+-- account shows the real reset) has no buttons here: the default fits the server, and /of sync reset changes it.
+local function ResetTooltip(self)
     local _, source = ResetAnchor()
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:AddLine("Fallback weekly raid reset")
-    GameTooltip:AddLine("The day and hour your raid lockouts reset each week. The raid week (the Week column "
-        .. "and the weekly averages) starts then. OnlyFlasks reads the real reset time from raid lockouts; "
-        .. "until a character on this account has been saved to a raid, it uses this day and hour "
-        .. "(server time) instead.", 1, 1, 1, true)
+    GameTooltip:AddLine("Weekly raid reset")
+    GameTooltip:AddLine("The day and hour your raid lockouts reset each week, in server time. The raid week "
+        .. "(the Week column and the weekly averages) starts then.", 1, 1, 1, true)
     GameTooltip:AddLine(" ")
     if source == "lockout" then
-        GameTooltip:AddLine("Not in use: the reset was detected from a raid lockout.", 0.5, 1, 0.5, true)
+        GameTooltip:AddLine("Detected from a raid lockout on this account.", 0.5, 1, 0.5, true)
     else
-        GameTooltip:AddLine("In use: no raid lockout seen yet on this account.", 1, 0.82, 0, true)
+        GameTooltip:AddLine("No raid lockout seen on this account yet, so OnlyFlasks uses the fallback "
+            .. "until a character on it is saved to a raid. To change the fallback: /of sync reset <day> [hour]", 1, 0.82, 0, true)
     end
-    if self.cycles then GameTooltip:AddLine("Left-click: next · Right-click: previous", 0.6, 0.6, 0.6) end
     GameTooltip:Show()
 end
-local function FallbackButton(x, w, field, n)
-    local b = OptButton(syncPage, "", x, -118, w, nil)
-    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    b:SetScript("OnClick", function(self, button)
-        local g = ACCOUNT_DB.guild
-        local step = (button == "RightButton") and -1 or 1
-        if field == "fallbackDay" then g.fallbackDay = ((g.fallbackDay or 4) - 1 + step) % n + 1
-        else g.fallbackHour = ((g.fallbackHour or 0) + step) % n end
-        RefreshGuildOptions()
-        if GameTooltip:IsOwned(self) then FallbackTooltip(self) end
-    end)
-    b.cycles = true
-    b:SetScript("OnEnter", FallbackTooltip)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    return b
-end
-local dayBtn = FallbackButton(134, 100, "fallbackDay", 7)
-local hourBtn = FallbackButton(238, 60, "fallbackHour", 24)
-local fbSub = syncPage:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-fbSub:SetPoint("LEFT", hourBtn, "RIGHT", 6, 0); fbSub:SetWidth(146); fbSub:SetJustifyH("LEFT")
-local fbHover = CreateFrame("Frame", nil, syncPage)
-fbHover:SetPoint("TOPLEFT", 20, -118); fbHover:SetSize(110, 20); fbHover:EnableMouse(true)
--- the Weekly raid reset row explains itself the same way
 local resetHover = CreateFrame("Frame", nil, syncPage)
-resetHover:SetPoint("TOPLEFT", 20, -90); resetHover:SetSize(330, 20); resetHover:EnableMouse(true)
-resetHover:SetScript("OnEnter", FallbackTooltip)
+resetHover:SetPoint("TOPLEFT", 20, -90); resetHover:SetSize(424, 20); resetHover:EnableMouse(true)
+resetHover:SetScript("OnEnter", ResetTooltip)
 resetHover:SetScript("OnLeave", function() GameTooltip:Hide() end)
-fbHover:SetScript("OnEnter", FallbackTooltip)
-fbHover:SetScript("OnLeave", function() GameTooltip:Hide() end)
-OptLabel(syncPage, "Sync cooldown", -150)
+OptLabel(syncPage, "Sync cooldown", -122)
 local cdBox = Box("OnlyFlasksGuildCooldown", syncPage, 50, true)
-cdBox:SetPoint("TOPLEFT", 140, -145)
+cdBox:SetPoint("TOPLEFT", 140, -117)
 cdBox:SetScript("OnEnterPressed", function(self)
     DB.syncCooldown = math.max(0, tonumber(self:GetText()) or 120)
     self:ClearFocus(); RefreshGuildOptions()
@@ -529,10 +501,10 @@ cdBox:SetScript("OnEditFocusLost", function(self)
 end)
 local cdSub = syncPage:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 cdSub:SetPoint("LEFT", cdBox, "RIGHT", 8, 0); cdSub:SetText("seconds")
-OptCheck(syncPage, "Print a chat line when Guild Information is written", -170,
+OptCheck(syncPage, "Print a chat line when Guild Information is written", -142,
     function() return DB.reportGuildSync end, function(v) DB.reportGuildSync = v end)
-local backupText = OptLabel(syncPage, "Backups", -202)
-OptButton(syncPage, "View", 364, -198, 80, function()
+local backupText = OptLabel(syncPage, "Backups", -174)
+OptButton(syncPage, "View", 364, -170, 80, function()
     local b = ACCOUNT_DB.guild.backups
     if #b == 0 then Print("No Guild Information backups yet."); return end
     Print("Guild Information backups (newest first; /of sync backup <n> prints one):")
@@ -542,7 +514,7 @@ OptButton(syncPage, "View", 364, -198, 80, function()
 end)
 
 -- The guild record, as on the statistics window's Guild tab
-local REC_Y = -236
+local REC_Y = -208
 local recHead = syncPage:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 recHead:SetPoint("TOPLEFT", 16, REC_Y); recHead:SetText("Guild record")
 local recLine = syncPage:CreateTexture(nil, "ARTWORK")
@@ -786,13 +758,6 @@ function RefreshGuildOptions()
     bindBtn:SetWidth(w)
     bindBtn:ClearAllPoints(); bindBtn:SetPoint("TOPLEFT", 444 - w, -48)
     resetText:SetText(DescribeReset())
-    dayBtn:SetText(WEEKDAYS[g.fallbackDay] or "?")
-    hourBtn:SetText(string.format("%02d:00", g.fallbackHour or 0))
-    if select(2, ResetAnchor()) == "lockout" then
-        fbSub:SetText("server · not in use")
-    else
-        fbSub:SetText("server · |cffffd100in use|r")
-    end
     if not cdBox.editing then cdBox:SetText(tostring(DB.syncCooldown or 120)) end
     backupText:SetText(#g.backups .. " saved copies of Guild Information")
     if trustList then trustList.Fill(RelayTrustedNames(), "/of relay list") end
@@ -865,7 +830,7 @@ function GuildSlash(rest)
             g.fallbackHour = math.min(23, tonumber(hour) or 0)
             Print(string.format("Fallback weekly raid reset: %s %02d:00 server time. Now using: %s", WEEKDAYS[found], g.fallbackHour, DescribeReset()))
         else
-            Print("Usage: /of sync reset <day> [hour]   e.g. /of sync reset wed 0. Now using: " .. DescribeReset())
+            Print("Usage: /of sync reset <day> [hour]   e.g. /of sync reset wed 4. Now using: " .. DescribeReset())
         end
     elseif sub == "backup" then
         local b = ACCOUNT_DB.guild.backups

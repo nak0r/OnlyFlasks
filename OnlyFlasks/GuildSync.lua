@@ -31,6 +31,7 @@ GS = {
 
 local MAX_INFO = 500
 local WEEK = 7 * 24 * 3600
+FALLBACK_DAY, FALLBACK_HOUR = 4, 4   -- default weekly raid reset: Wednesday 04:00 server time
 local MAX_BACKUPS = 10
 local CONFIRM_TIMEOUT = 600   -- Guild Information can take minutes to show a write to the writer
 local REF_BLOCK = "[OF:B=20261231;S=999999;W=" .. string.rep("x", 24) ..
@@ -89,8 +90,14 @@ function InitGuildSavedVariables()
     g.blocked = g.blocked or {}      -- relay senders an officer never wants to hear from
     g.outbox = g.outbox or {}
     g.applied = g.applied or {}
-    if g.fallbackDay == nil then g.fallbackDay = 4 end    -- Wednesday (1 = Sunday)
-    if g.fallbackHour == nil then g.fallbackHour = 0 end
+    -- Default weekly raid reset until a raid lockout shows the real one: Wednesday 04:00 server time
+    -- (1 = Sunday). Installs that still have the old default (Wednesday 00:00) are moved to it once.
+    if g.fallbackDay == nil then g.fallbackDay = FALLBACK_DAY end
+    if g.fallbackHour == nil then g.fallbackHour = FALLBACK_HOUR end
+    if not g.fallbackV2 then
+        if g.fallbackDay == 4 and g.fallbackHour == 0 then g.fallbackHour = FALLBACK_HOUR end
+        g.fallbackV2 = true
+    end
     if DB.syncCooldown == nil then DB.syncCooldown = 120 end
     if DB.reportGuildSync == nil then DB.reportGuildSync = true end
     -- forget relay batch IDs after 30 days
@@ -124,8 +131,8 @@ function ResetAnchor()
     if g.resetAnchor then return g.resetAnchor, g.resetSource or "lockout" end
     -- fallback: the most recent <day> <hour>:00 in server time
     local w = date("*t", time() + GS.serverOffset)
-    w.hour, w.min, w.sec = g.fallbackHour or 0, 0, 0
-    local back = ((w.wday - (g.fallbackDay or 4)) % 7)
+    w.hour, w.min, w.sec = g.fallbackHour or FALLBACK_HOUR, 0, 0
+    local back = ((w.wday - (g.fallbackDay or FALLBACK_DAY)) % 7)
     w.day = w.day - back
     w.isdst = nil
     local t = time(w) - GS.serverOffset
@@ -164,7 +171,11 @@ function DescribeReset()
     local anchor, source = ResetAnchor()
     local d = ServerDate("%a %H:%M", anchor)
     if source == "lockout" then return d .. " server (detected from raid lockout)" end
-    return d .. " server (from setting)"
+    local g = G()
+    if (g.fallbackDay or FALLBACK_DAY) == FALLBACK_DAY and (g.fallbackHour or FALLBACK_HOUR) == FALLBACK_HOUR then
+        return d .. " server (default; no raid lockout yet)"
+    end
+    return d .. " server (/of sync reset; no lockout yet)"
 end
 
 ---------------------------------------------------------------------
