@@ -2,6 +2,65 @@
 
 All notable changes to OnlyFlasks are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.13.1-dev-logo] - unreleased
+
+### Added
+- **Start the record after binding**: binding a guild that has no flask record yet asks a character that can edit its Guild Information whether to start it now (**Start record...** opens the review window, **Not now** leaves it for later on the Guild tab). Asked once, after Guild Information has loaded.
+- **Guild logo** for <SoulShatter>: the guild's logo shows in the bottom-right corner of the statistics window, at 96 units (64 when a long Bind to <guild> button row needs the room). Buttons on the right move left of it and the window grows to fit it. Only on the Guild tab, only for characters with guild mode on, and only while the bound guild is <SoulShatter>. Every other guild sees no change. The logo (red and white on a dark disc) comes in 64, 128 and 256 px versions (`Media/Logo64.tga`, `Media/Logo128.tga`, `Media/Logo256.tga`) and the one nearest its size on screen is used, so it stays sharp (restart the game client after installing; `/reload` doesn't pick up new image files).
+
+### Changed
+- **Start record hint**: every flask given counts for the guild, since OnlyFlasks is meant for the guild's own raids. The hint no longer checks recipients against the guild roster (and no longer turns on Show Offline Members while the window is open); it says how many flasks were given since the weekly reset and when that was. The note about alts in other guilds is gone.
+- **Modern (Thin Blizzard) is the default border style.** Installs upgrading from 0.13.0 or earlier that still had **Original** are switched once; switch back in Options › Appearance or with `/of border original`.
+
+### Fixed
+- **Flasks counted twice after switching characters**: when another character on the same account read the guild record after a write (an officer's alt, with or without edit rights), it took the write for another officer's and queued its flasks again, so the next write added them a second time. A write is now matched to the character that made it, not the one reading it.
+- **The import could replace an existing record**: starting the record while another officer had already started it (for example with the import window left open) wrote over their record. The import now refuses when Guild Information already holds a record.
+- **First bind and an empty Guild Information**: on an account that had never seen the guild's text, an empty read (text not loaded yet) was trusted, so starting the record could replace the whole guild text. The start-record prompt and the import now wait until Guild Information has loaded or has stayed empty for a minute.
+- **Returns after changing the bound guild**: handing back flasks that counted toward a previously bound guild took them out of the new guild's count. Log entries now record which guild the trade counted toward, and returns only come out of that guild.
+- The officer's **Queued** row named every character on the account that can't write; it now names only characters outside the bound guild, as intended.
+- After a completed trade, the raider could get a false over-limit warning ("already has 1/1 flasks") for the flasks they had just received. The trade complete message can arrive before the trade window closes, and the bag update that follows re-read the trinket still showing in their slot as a new request. A completed trade is no longer re-checked: no warning, auto-place or whisper runs for it after it completes.
+- Characters outside the bound guild showed the guild's statistics only after the officer's latest write had shown up in Guild Information, which can take up to 10 minutes. An officer who wrote and then switched to such an alt straight away saw older numbers there, or dashes after the very first write. These characters now show the newest copy of the bound guild's record on the account, and the **Shown from** row says when it hasn't been seen in Guild Information yet.
+
+## [0.13.0] - unreleased
+
+### Added
+- **Guild sync**: an optional shared flask record (total, month, raid week) at the end of the Guild Information tab. Per-character guild mode, one bound guild per account, automatic roles (writer, or queued for a writer on the same account), unwritten counts that are cleared only after a write shows up, and protection against two officers writing at once.
+- **Statistics window tabs**: **Local** (unchanged numbers) and **Guild <name>**. While a guild is bound, only the Guild tab is shown and **Local** is disabled (local statistics still count; Reset statistics is in Options › Data), with status lines, a notice for the current state and buttons that fit it (Sync now, Refresh, Start record).
+- **Last synced record**: characters outside the bound guild still see the bound guild's statistics on the Guild tab, kept per account from the last successful sync by a character in the bound guild, with when and by whom it was synced.
+- **Queued trades from characters that can't write**: raid trades by characters with guild mode on that can't edit Guild Information (in the guild without edit rights, outside it, or in no guild) are queued and written by the next character on this account that can. Each account needs at least one such character; without one, trades count locally only. The Guild tab, the officer's status lines and a one-time chat line say they are queued, and by whom.
+- **One-time import** to start a guild record from local statistics, with editable numbers and a guild-member hint. When Guild Information is too full, a large warning says how many characters to remove and **Write to Guild Info** is disabled. Binding a guild for the first time opens the statistics on the Guild tab.
+- **Popups** when the guild record goes missing, goes back to an older write or is edited by hand: Restore / Use Guild Info's numbers / Not now.
+- **Relay (dormant)**: code for alts on accounts without an editing character to send counts to an online officer. Switched off (`RELAY_ENABLED = false` in Relay.lua): it sends and answers nothing and has no options page, commands or status lines.
+- **Bound guild** control in the guild sync options: one button, **Unbind** while bound and **Bind to <this character's guild>** while not (to switch guilds, unbind first). Binding is limited to the guild the current character is a member of. Every bind, rebind and unbind asks first (including the first bind when guild mode is turned on); unwritten flasks for the old guild are set aside. Also `/of sync bind` and `/of sync unbind`.
+- **Readable status rows** on the Guild tab and in the Guild Sync options: labelled rows (Problem, Record, Last write, Shown from, Averages, Queued, Space, Access) with plain dates and times; problems sit at the top in red. When a character can't edit, the Access row says why: not in a guild, not in the bound guild (and which guild it is in), or no Guild Information rights.
+- **Averages**: Avg/mo and Avg/wk columns and per-month/per-week totals on the Guild tab, over completed months and raid weeks only, in whole numbers, worked out locally from the record.
+- **Guild record in the Guild Sync tab**: everything on the statistics window's Guild tab except Group/Self (numbers, averages, status lines, notice and its buttons), under the settings. The options window resizes to fit the open tab.
+- **Windows come to the front** when clicked or opened; all OnlyFlasks windows share one layer (the main record window moved up to it).
+- **Options window with tabs** (Trading, Appearance, Debug, Data, Guild Sync). The Guild Sync tab holds the guild sync settings (`/of sync options`), `/of sync ...` commands, and backups of the last 10 Guild Information texts.
+- Log entries now record the giving character, their guild and whether the trade counted toward the guild.
+
+### Fixed
+- Text in Guild Information that only looked like a flask record, such as `[OF]`, `[OF:]` or `[OF:anything]`, could be taken for the record and replaced by it in the middle of the guild text. Only a complete record (begin date and totals) is recognised now; anything else is left exactly as written.
+- **Guild Information that reads as empty is never written over** when this guild had text before (a backup or an earlier record): every write, including the import, **Sync now** and Restore, waits until the text has loaded or has stayed empty for a minute. An empty read in that window no longer raises the "record is missing" popup. Writes before Guild Information has loaded at all are refused even when started by hand.
+- A write that took longer than 2 minutes to show up in Guild Information was queued again, and if it then showed up, the next write counted those flasks twice. The wait is now 10 minutes, and a write that shows up after that has its flasks taken back out of the queue.
+- With Guild Information too full, a writer retried every few seconds and printed "Not enough room" each time. It now warns once and waits until the guild text changes (**Sync now** still tries and reports).
+- A character that left the bound guild, lost edit rights or turned guild mode off was still named as the account's writer ("<name> writes for this account"). It now drops itself from the account's writers once it can no longer write, and is added back the next time it syncs with edit rights.
+- The flask record ignores entries that aren't trades (e.g. a message written by another build sharing the same saved variables) instead of erroring with "table index is nil"; such entries are moved to `strayLog` on login.
+
+### Changed
+- Guild Sync options: the **Bound guild** row has one button, **Unbind** while a guild is bound and **Bind to <guild>** (this character's guild) while none is; the separate Change guild row is gone. The line under it matches the state, and the guild record section no longer repeats the bind button. **Bind to <guild>** buttons are sized to fit a typical 24-character guild name and grow only if the name needs more room.
+- **Prefix report lines with 'OnlyFlasks: '** moved to the top of Options › Appearance (border and opacity below it, spaced out), and now also applies to reports printed in your own chat (Self): with it off (the default) those lines are plain; with it on they carry the OnlyFlasks tag. The lifetime statistics report now reads "Lifetime flask statistics (…)" and follows the same setting.
+- `OnlyFlasks.lua` is split into modules (Core, Data, Trade, UI_Main, UI_Windows, Events) sharing one namespace. No behavior change from the split itself.
+- New per-character saved variable `OnlyFlasksPerCharDB` (guild mode switch).
+- **Ask to reset flask record when joining a raid** is now off by default. Installs upgrading from 0.12 have it turned off once; turn it back on in Options › Trading.
+- The reset prompt has a **Do not show again** checkbox (turns the option off; turn it back on in Options › Trading).
+- The reset prompt never shows while this character has guild mode on with a guild bound; the option is greyed out ("off while guild sync is on") and comes back when guild mode is off or the guild is unbound.
+- **Auto-place is on by default.** Installs upgrading from 0.12 have it turned on once; turn it off in Options › Trading or with `/of autoplace`.
+- **Over-limit warnings only show in a raid group**: the trade panel's **Over limit** line and the chat warnings (auto-place trinket offer, "is now over the limit") are skipped outside a raid. Clicking a flask button for someone at the limit still explains why nothing was placed.
+- **Unbind and rebind confirmations** now show an orange warning that the change applies to every character on the account.
+- **Guild mode off hides the guild record**: on a character with guild mode off, the Guild tab shows only the "Guild mode is off" notice with **Turn on guild mode** (no numbers, averages or status rows), the Guild Sync options tab shows only the guild mode checkbox, `/of sync status` says guild mode is off, and the Guild report is not sent. The **Local** tab is available on that character even while a guild is bound.
+- A record written by the 0.11 test build is read and upgraded on the next write (its total and began date carry over; month and week start fresh).
+
 ## [0.12.1]
 
 ### Added
