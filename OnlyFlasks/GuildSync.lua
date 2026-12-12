@@ -517,9 +517,14 @@ function GuildAverages(v)
     local y, m, d = tostring(v.B):match("^(%d%d%d%d)(%d%d)(%d%d)$")
     if not y then return nil end
     local began = time({ year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = 0 }) - GS.serverOffset
-    local weeks = math.floor((WeekStart() - WeekStart(began)) / WEEK + 0.5)
+    -- Only weeks and months the record covers from their first day count: the week or month it began in
+    -- is partial, so it is skipped unless the record began right at its start
+    local firstWeek = WeekStart(began)
+    if firstWeek < began then firstWeek = firstWeek + WEEK end
+    local weeks = math.floor((WeekStart() - firstWeek) / WEEK + 0.5)
     local cy, cm = tonumber(ServerDate("%Y")), tonumber(ServerDate("%m"))
     local months = (cy * 12 + cm) - (tonumber(y) * 12 + tonumber(m))
+    if tonumber(d) > 1 then months = months - 1 end
     local a = { weeks = math.max(0, weeks), months = math.max(0, months), perWeek = {}, perMonth = {} }
     local function avg(total, n) if n >= 1 then return math.floor(math.max(0, total) / n + 0.5) end end
     local tw, tm = 0, 0
@@ -1053,7 +1058,10 @@ function GuildStatusRows(v, snap, avg)
         end
         if avg then
             if avg.weeks >= 1 or avg.months >= 1 then
-                rows[#rows + 1] = { label = "Averages", value = string.format("over %s and %s", Plural(avg.weeks, "full week"), Plural(avg.months, "full month")) }
+                local parts = {}
+                if avg.weeks >= 1 then parts[#parts + 1] = Plural(avg.weeks, "full week") end
+                if avg.months >= 1 then parts[#parts + 1] = Plural(avg.months, "full month") end
+                rows[#rows + 1] = { label = "Averages", value = "over " .. table.concat(parts, " and ") }
             else
                 rows[#rows + 1] = { label = "Averages", value = "after the first full week" }
             end
