@@ -2,7 +2,21 @@
 
 All notable changes to OnlyFlasks are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
-## [0.13.1-dev-logo] - unreleased
+## [1.0.0] - 2026-12-12
+
+First official release. It brings together everything from the 0.13 development builds listed below, which were test builds and were never released on their own. From here on, releases are bug fixes.
+
+### Highlights since 0.12.1
+- **Guild sync**: an optional shared flask record (total, month and raid week) kept at the end of the guild's Guild Information, with automatic roles, queued trades for characters that can't write, a one-time import from local statistics, and protection against lost or doubled counts.
+- **Statistics window** with Local and Guild tabs, readable status rows and monthly and weekly averages.
+- **Options window with tabs** (Trading, Appearance, Debug, Data, Guild Sync).
+- **Module split**: `OnlyFlasks.lua` is now several files (Core, Data, GuildSync, Relay, Trade, UI_Main, UI_Windows, UI_Guild, Events).
+- **Defaults**: Modern (Thin Blizzard) borders, auto-place on, and the raid reset prompt off. Installs upgrading from 0.12 are switched once.
+- **Guild logo** for <SoulShatter> on the Guild tab (red and white on a dark disc, `Media/Logo64.tga`, `Logo128.tga`, `Logo256.tga`).
+
+Restart the game client completely after installing 1.0.0 (new image files aren't picked up by `/reload`).
+
+## [0.13.1-dev-logo] - development build
 
 ### Added
 - **Start the record after binding**: binding a guild that has no flask record yet asks a character that can edit its Guild Information whether to start it now (**Start record...** opens the review window, **Not now** leaves it for later on the Guild tab). Asked once, after Guild Information has loaded.
@@ -21,7 +35,7 @@ All notable changes to OnlyFlasks are listed here, newest first. The format foll
 - After a completed trade, the raider could get a false over-limit warning ("already has 1/1 flasks") for the flasks they had just received. The trade complete message can arrive before the trade window closes, and the bag update that follows re-read the trinket still showing in their slot as a new request. A completed trade is no longer re-checked: no warning, auto-place or whisper runs for it after it completes.
 - Characters outside the bound guild showed the guild's statistics only after the officer's latest write had shown up in Guild Information, which can take up to 10 minutes. An officer who wrote and then switched to such an alt straight away saw older numbers there, or dashes after the very first write. These characters now show the newest copy of the bound guild's record on the account, and the **Shown from** row says when it hasn't been seen in Guild Information yet.
 
-## [0.13.0] - unreleased
+## [0.13.0] - development build
 
 ### Added
 - **Guild sync**: an optional shared flask record (total, month, raid week) at the end of the Guild Information tab. Per-character guild mode, one bound guild per account, automatic roles (writer, or queued for a writer on the same account), unwritten counts that are cleared only after a write shows up, and protection against two officers writing at once.
