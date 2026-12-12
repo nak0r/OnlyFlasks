@@ -57,12 +57,12 @@ function InitSavedVariables()
     DB.trinkets = DB.trinkets or {}
     if DB.autoGroup == nil then DB.autoGroup = true end
     if DB.autoCombine == nil then DB.autoCombine = true end
-    -- auto-place is on by default (0.13); switch it on once for installs that had the old default
+    -- auto-place is on by default; switch it on once for installs that had the old default (off)
     if DB.autoPlace == nil or not DB.autoPlaceDefaultOn then DB.autoPlace = true end
     DB.autoPlaceDefaultOn = true
-    DB.forceRaidMode = nil   -- the Override option was removed in 0.12.0
+    DB.forceRaidMode = nil   -- leftover from the removed Override option
     if DB.recordTrades == nil then DB.recordTrades = true end
-    -- off by default since 0.13; turned off once for installs that still had the old default (on)
+    -- off by default; turned off once for installs that still had the old default (on)
     if DB.askResetOnGroup == nil or not DB.askResetDefaultOff then DB.askResetOnGroup = false end
     DB.askResetDefaultOff = true
     -- Migrate older tradeMode values: "raid"/"raid_lead"/"group" -> "group", "everyone"/"always" -> "ungrouped"
@@ -82,7 +82,7 @@ function InitSavedVariables()
     if DB.reportPrefix == nil then DB.reportPrefix = false end
     if not tonumber(DB.raidIcon) then DB.raidIcon = 8 end
     DB.thankRaider = DB.thankRaider or ""
-    -- Modern (thin) borders are the default since 0.13.1; switched once for installs that had the old default
+    -- Modern (thin) borders are the default; switched once for installs that had the old default
     if not BORDER.LABEL[DB.borderStyle] or (DB.borderStyle == "original" and not DB.borderDefaultModern) then
         DB.borderStyle = "modern"
     end

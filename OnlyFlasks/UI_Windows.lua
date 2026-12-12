@@ -800,7 +800,7 @@ do
         titleFS:SetText("OnlyFlasks v" .. ver .. statusTag .. suffixTag)
         titleFS:Show()
 
-        -- Position tooltip hitbox over the ON/OFF segment right after "OnlyFlasks v0.11.0"
+        -- Position tooltip hitbox over the ON/OFF segment right after "OnlyFlasks v<version>"
         local prevText = titleFS:GetText()
         titleFS:SetText("OnlyFlasks v" .. ver)
         local baseWidth = titleFS:GetStringWidth() or 92
