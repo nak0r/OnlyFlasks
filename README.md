@@ -182,7 +182,7 @@ OnlyFlasks keeps a rolling 500-line log in SavedVariables and catches Lua errors
 2. Open the log with `/of debug` or `/of debug dump` (adds an environment check).
 3. Select and copy the log text (`Ctrl+A`, `Ctrl+C`) to share in a bug report.
 
-Key log tags: `INIT`, `TRADE`, `MSG`, `REC`, `PLACE`, `HINT`, `PANEL`, `AUTOPLACE`, `ANNOUNCE`, `WHISPER`, `GROUP`, `LEARN`, `CFG`, `TEST`, `EVT` (trace), `LUA`, `DUMP`.
+Key log tags: `INIT`, `TRADE`, `MSG`, `REC`, `PLACE`, `HINT`, `PANEL`, `AUTOPLACE`, `ANNOUNCE`, `WHISPER`, `GROUP`, `LEARN`, `CFG`, `TEST`, `GSYNC` (guild sync), `EVT` (trace), `LUA`, `DUMP`.
 
 - **Flask count stuck at `0`:** Run `/of debug dump` to check for `NAME MISMATCH` or verify flask item IDs on your server.
 - **Trades not recorded:** Check `MSG` and `REC` lines for completion text mismatches or missing flask snapshots.
