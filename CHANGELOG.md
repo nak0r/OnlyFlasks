@@ -2,7 +2,18 @@
 
 All notable changes to OnlyFlasks are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [1.1.0] - 2026-12-12
+
+### Added
+- **Officers can edit the guild flask record by hand**: Options › Guild Sync › Manual edit › **Edit record...**, or `/of sync edit`. Only characters that can edit Guild Information see it. You can change when the record began and each flask's total, month and raid-week counts. A month or week count can't be more than the total.
+- **Two confirmations before anything is written**: a review of every change (old → new), with a warning when a number goes down, then a popup saying the change applies to every officer in the guild. When you write, the addon checks that the record is still exactly what the panel opened with. If another officer wrote in the meantime, nothing is written.
+- **Edit history**: the record from before each edit is kept automatically (last 20, never pushed out by ordinary writes). **Load** in the edit panel puts an earlier record back in the boxes, and it goes through the same confirmations. `/of sync edits` prints the history.
+- **Officer chat line** for each edit, once it shows up in Guild Information. Off by default: turn on **Post manual edits of the record to officer chat** in the Guild Sync options.
+
+### Changed
+- **The record line has a new field, `E`**: `E=1` when the write was a manual edit, `E=0` for an automatic write. The line is now up to 134 characters (was 130). Records written before 1.1.0 have no `E` and read as automatic. They aren't rewritten just to add it; the field appears on the next real write. Older versions of the addon still read 1.1.0 records, and their own writes come out without `E`, which reads as automatic.
+- The **Last write** status row says "manual edit" in orange when the last write was an edit.
+- Unwritten flasks from your account are held back while you edit, so the boxes show exactly what gets written. They're added on top once the edit shows up in Guild Information. If the edit is replaced by another officer's write, or never shows up, a chat line says so.
 
 ### Fixed
 - **"Shown from" row flickering on the Guild tab**: on a character in the bound guild, the row (and the numbers behind it) briefly switched to the copy saved on the account and back. It happened after loading screens and rank changes, and when Guild Information read as empty because it hadn't loaded yet. The window now keeps showing the last good read of Guild Information until the character really is out of the bound guild.

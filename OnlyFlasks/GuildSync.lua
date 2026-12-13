@@ -5,8 +5,10 @@ setfenv(1, ns.env)
 -- Guild sync: keeps a shared flask record in the Guild Information tab
 ---------------------------------------------------------------------
 -- Block at the end of Guild Information (only this block is ever replaced):
---   [OF:B=<YYYYMMDD>;S=<seq>;W=<name>;T=r,f,s;M=<YYYYMM>:r,f,s;K=<YYYYMMDD>:r,f,s]
+--   [OF:B=<YYYYMMDD>;S=<seq>;W=<name>;E=<0|1>;T=r,f,s;M=<YYYYMM>:r,f,s;K=<YYYYMMDD>:r,f,s]
 --   B = date the record began, S = write number, W = character that wrote it,
+--   E = 1 when that write was a manual edit by an officer, 0 for an automatic write (missing in
+--       records written before 1.1.0, read as 0; older versions ignore it and write without it),
 --   T = total, M = month (key = server year+month), K = raid week (key = server date of the reset).
 -- A month or week whose key is not the current one counts as 0.
 --
@@ -33,9 +35,10 @@ local MAX_INFO = 500
 local WEEK = 7 * 24 * 3600
 FALLBACK_DAY, FALLBACK_HOUR = 4, 4   -- default weekly raid reset: Wednesday 04:00 server time
 local MAX_BACKUPS = 10
+MAX_EDITS = 20                -- manual edits kept in the edit history
 local CONFIRM_TIMEOUT = 600   -- Guild Information can take minutes to show a write to the writer
 local REF_BLOCK = "[OF:B=20261231;S=999999;W=" .. string.rep("x", 24) ..
-    ";T=999999,999999,999999;M=202612:99999,99999,99999;K=20261231:99999,99999,99999]"
+    ";E=1;T=999999,999999,999999;M=202612:99999,99999,99999;K=20261231:99999,99999,99999]"
 
 WEEKDAYS = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" }
 
@@ -74,7 +77,7 @@ local function DeltaCopy(d) return DeltaAdd(NewDelta(), d) end
 ---------------------------------------------------------------------
 -- Saved data
 ---------------------------------------------------------------------
--- ACCOUNT_DB.guild: bound, pending, inflight, last, backups, resetAnchor, resetSource,
+-- ACCOUNT_DB.guild: bound, pending, inflight, last, backups, edits, resetAnchor, resetSource,
 --                   fallbackDay, fallbackHour, trusted, outbox, applied, lastConfirm
 -- CHAR_DB (per character): guildMode, relay
 function InitGuildSavedVariables()
@@ -90,6 +93,7 @@ function InitGuildSavedVariables()
     g.blocked = g.blocked or {}      -- relay senders an officer never wants to hear from
     g.outbox = g.outbox or {}
     g.applied = g.applied or {}
+    g.edits = g.edits or {}          -- manual edits by officers: never rotated out by ordinary writes
     -- Default weekly raid reset until a raid lockout shows the real one: Wednesday 04:00 server time
     -- (1 = Sunday). Installs that still have the old default (Wednesday 00:00) are moved to it once.
     if g.fallbackDay == nil then g.fallbackDay = FALLBACK_DAY end
@@ -100,6 +104,7 @@ function InitGuildSavedVariables()
     end
     if DB.syncCooldown == nil then DB.syncCooldown = 120 end
     if DB.reportGuildSync == nil then DB.reportGuildSync = true end
+    if DB.editAnnounce == nil then DB.editAnnounce = false end   -- post manual edits to officer chat
     -- forget relay batch IDs after 30 days
     local cutoff = time() - 30 * 24 * 3600
     for id, t in pairs(g.applied) do if t < cutoff then g.applied[id] = nil end end
@@ -205,6 +210,7 @@ local function ParseRecord(inner)
             if not b.S then return nil end
             legacy = false
         elseif k == "W" then b.W = v
+        elseif k == "E" then b.E = (v == "1")
         elseif k == "T" then
             local t = ParseCounts(v)
             if not t then return nil end
@@ -235,16 +241,23 @@ function ParseBlock(text)
     end
 end
 
+-- The record exactly as it stands in the text ("" when there is none)
+function RawBlock(text)
+    local parsed, prefix, suffix = ParseBlock(text or "")
+    if not parsed then return "" end
+    return text:sub(#prefix + 1, #text - #suffix)
+end
+
 function BuildBlock(b)
-    return string.format("[OF:B=%s;S=%d;W=%s;T=%s;M=%s:%s;K=%s:%s]",
-        b.B or ServerDate("%Y%m%d"), b.S or 1, b.W or "?", FmtCounts(b.T),
+    return string.format("[OF:B=%s;S=%d;W=%s;E=%d;T=%s;M=%s:%s;K=%s:%s]",
+        b.B or ServerDate("%Y%m%d"), b.S or 1, b.W or "?", b.E and 1 or 0, FmtCounts(b.T),
         b.Mkey or MonthKey(), FmtCounts(b.M), b.Kkey or WeekKey(), FmtCounts(b.K))
 end
 
 -- Month and week counts as of now: zero when the stored key is an older period
 function CurrentView(b)
     if not b then return nil end
-    local v = { B = b.B, S = b.S, W = b.W, T = AddCounts(Zero(), b.T), M = Zero(), K = Zero() }
+    local v = { B = b.B, S = b.S, W = b.W, E = b.E, T = AddCounts(Zero(), b.T), M = Zero(), K = Zero() }
     if b.Mkey == MonthKey() then v.M = AddCounts(Zero(), b.M) end
     if b.Kkey == WeekKey() then v.K = AddCounts(Zero(), b.K) end
     return v
@@ -583,9 +596,13 @@ local function ConfirmInflight(parsed)
         Dbg(L_INFO, "GSYNC", "write #%d confirmed", inf.S)
         g.inflight = nil
         SaveSnapshot(parsed)
-        g.lastWrite = { S = inf.S, delta = inf.delta, W = writer }   -- kept until a newer write shows up
+        g.lastWrite = { S = inf.S, delta = inf.delta, W = writer, edit = inf.edit }   -- kept until a newer write shows up
         AckBatches(inf.batches)
-        if DB.reportGuildSync then
+        if inf.edit then
+            Print(string.format("Your edit of the <%s> flask record shows in Guild Information (write #%d).", tostring(g.bound), inf.S))
+            if inf.announce and DB.editAnnounce then SendChatMessage(inf.announce, "OFFICER") end
+            if not DeltaEmpty(g.pending) then QueueGuildWrite("after-edit") end
+        elseif DB.reportGuildSync then
             Print(string.format("Wrote the flask record to <%s> Guild Information (write #%d, %d flask(s) added).",
                 tostring(g.bound), inf.S, DeltaTotal(inf.delta)))
         end
@@ -596,6 +613,7 @@ local function ConfirmInflight(parsed)
         for id, from in pairs(inf.batches or {}) do if RelayRequeue then RelayRequeue(id, from) end end
         g.inflight = nil
         g.last = parsed
+        if inf.edit then EditLost(parsed.W) end
         QueueGuildWrite("requeue")
     elseif parsed and parsed.S > inf.S then
         -- a later write built on ours
@@ -610,7 +628,16 @@ local function ConfirmInflight(parsed)
         for id, from in pairs(inf.batches or {}) do if RelayRequeue then RelayRequeue(id, from) end end
         g.inflight = nil
         g.last = inf.prevLast
+        if inf.edit then EditLost(nil) end
     end
+end
+
+-- A manual edit was replaced by another officer's write, or never showed up: say so (the backup is in the edit history)
+function EditLost(by)
+    local msg = by and ("Your edit of the flask record was replaced by " .. tostring(by) .. "'s write before it showed up.")
+        or "Your edit of the flask record never showed up in Guild Information."
+    Print("|cffff9900" .. msg .. " Check the numbers in Options > Guild Sync > Edit record.|r")
+    Dbg(L_INFO, "GSYNC", "%s", msg)
 end
 
 -- A write we gave up on and requeued showed up after all: take its flasks back out of the queue so
@@ -663,6 +690,7 @@ function ReadGuildInfo(source)
         if parsed.S == lw.S and parsed.W ~= (lw.W or UnitName("player")) then
             Dbg(L_INFO, "GSYNC", "write #%d was replaced by %s; requeueing %d flask(s)", lw.S, tostring(parsed.W), DeltaTotal(lw.delta))
             DeltaAdd(g.pending, lw.delta)
+            if lw.edit then EditLost(parsed.W) end
             g.lastWrite = nil
             g.last = parsed
             QueueGuildWrite("requeue")
@@ -776,7 +804,7 @@ function WriteGuildInfo(trigger, opts)
     if EmptyLooksUnloaded() then
         return false, "Guild Information reads as empty, but it had text before. Waiting to be sure it has loaded: click Refresh, or try again in a minute."
     end
-    if GS.conflict and not opts.resolve then
+    if GS.conflict and not opts.resolve and not opts.edit then
         return false, "Guild sync is paused until the guild record problem is answered."
     end
     if g.inflight and not opts.resolve then
@@ -802,6 +830,17 @@ function WriteGuildInfo(trigger, opts)
             return false, "Guild Information reads as empty. Waiting to be sure it has loaded: click Refresh, or try again in a minute."
         end
     end
+    if opts.edit then
+        -- a manual edit replaces the record it was made from, and nothing else: refuse when the record is
+        -- gone or has changed since the edit panel opened (another officer wrote in the meantime)
+        if not parsed then
+            return false, "The flask record is missing from Guild Information. Nothing was written."
+        end
+        if RawBlock(text) ~= opts.expect then
+            return false, "The guild record changed while you were editing (" ..
+                string.format("now write #%d by %s", parsed.S or 0, tostring(parsed.W)) .. "). Nothing was written: reopen Edit record and check the numbers."
+        end
+    end
     ReconcileLateWrite(parsed)
     local base = opts.base or parsed
     if not base and not opts.import then
@@ -811,22 +850,26 @@ function WriteGuildInfo(trigger, opts)
     local own = DeltaCopy(g.pending)
     local delta = DeltaCopy(g.pending)
     local batches = {}
-    if RelayTakeIncoming then
+    if RelayTakeIncoming and not opts.edit then     -- an edit writes exactly the numbers in the panel
         for id, b in pairs(RelayTakeIncoming()) do
             DeltaAdd(delta, b.delta)
             batches[id] = b.from
         end
     end
-    if DeltaEmpty(delta) and not opts.resolve and not opts.import and parsed and not parsed.legacy then
+    if DeltaEmpty(delta) and not opts.resolve and not opts.import and not opts.edit and parsed and not parsed.legacy then
         return true, "Nothing to write."
     end
 
     local seq = math.max(base and base.S or 0, (opts.minSeq or 0)) + 1
-    local block = opts.import and opts.import or Combine(base, delta, seq)
-    if opts.import then
+    local block = opts.import or opts.edit or Combine(base, delta, seq)
+    if opts.edit then
+        -- unwritten flasks are held back: written on top once the edit has shown up
+        own, delta = NewDelta(), NewDelta()
+        block.S, block.W, block.E = seq, UnitName("player"), true     -- E=1: this write is a manual edit
+    elseif opts.import then
         -- the import replaces the unwritten count: local statistics already hold those flasks
         own, delta = NewDelta(), NewDelta()
-        block.S, block.W = 1, UnitName("player")
+        block.S, block.W, block.E = 1, UnitName("player"), nil
     end
     block.B = block.B or (base and base.B) or ServerDate("%Y%m%d")
 
@@ -847,13 +890,21 @@ function WriteGuildInfo(trigger, opts)
     end
 
     Backup(text, trigger)
+    if opts.edit then
+        -- edit history: kept apart from the rotating backups, so ordinary writes never push an edit out
+        local e = G().edits
+        table.insert(e, 1, { t = time(), stamp = date("%Y-%m-%d %H:%M:%S"), guild = CurrentGuild(), by = UnitName("player"),
+            old = RawBlock(text), new = BuildBlock(block), text = text })
+        while #e > MAX_EDITS do table.remove(e) end
+    end
     SetGuildInfoText(newText)
     GS.spaceProblem, GS.spaceText = nil, nil
     g.seen = { S = block.S, at = time() }
     GS.lastWriteAt = GetTime()
     GS.lastTrigger = (trigger or "sync") .. " @ " .. date("%H:%M:%S")
-    g.pending, g.pendingBy = NewDelta(), nil
-    g.inflight = { S = block.S, W = block.W, delta = delta, own = own, at = time(), batches = batches, prevLast = g.last }
+    if not opts.edit then g.pending, g.pendingBy = NewDelta(), nil end
+    g.inflight = { S = block.S, W = block.W, delta = delta, own = own, at = time(), batches = batches, prevLast = g.last,
+        edit = opts.edit and true or nil, announce = opts.announce }
     g.last = block
     GS.view = block
     GS.conflict = nil
@@ -1000,6 +1051,95 @@ function DoImport(values)
 end
 
 ---------------------------------------------------------------------
+-- Manual edit by an officer (Options > Guild Sync > Edit record, /of sync edit)
+---------------------------------------------------------------------
+-- Can this character edit the record now? Returns ok, reason
+function EditAvailable()
+    if GuildRole() ~= "writer" then return false, "Only a character that can edit Guild Information can edit the record." end
+    if not GS.infoLoaded then return false, "Guild Information has not loaded yet. Try again in a few seconds." end
+    if EmptyLooksUnloaded() then return false, "Guild Information hasn't finished loading. Click Refresh, or try again in a minute." end
+    if not ParseBlock(GetGuildInfoText() or "") then
+        if G().last then return false, "The flask record is missing from Guild Information. Restore it first (Guild tab > Resolve)." end
+        return false, "No guild flask record yet. Start it with Start record."
+    end
+    if G().inflight then return false, "The last write hasn't shown up in Guild Information yet. Try again in a minute." end
+    return true
+end
+
+-- The record as it is in Guild Information now, as the edit panel shows it (month and week of an
+-- earlier period read as 0), plus the exact text it came from for the change check
+function EditSnapshot()
+    local text = GetGuildInfoText() or ""
+    local parsed = ParseBlock(text)
+    if not parsed then return nil end
+    local v = CurrentView(parsed)
+    v.raw = RawBlock(text)
+    return v
+end
+
+local EDIT_NAMES = { T = "total", M = "month", K = "week" }
+
+-- What an edit changes: list of { key, col, old, new } and whether anything goes down
+function EditChanges(old, values)
+    local list, lower = {}, false
+    if (values.B or "") ~= (old.B or "") then
+        list[#list + 1] = { col = "B", old = old.B, new = values.B }
+    end
+    for _, col in ipairs({ "T", "M", "K" }) do
+        for _, k in ipairs(FLASK_ORDER) do
+            local o, n = old[col][k] or 0, values[col][k] or 0
+            if o ~= n then
+                list[#list + 1] = { key = k, col = col, old = o, new = n }
+                if n < o then lower = true end
+            end
+        end
+    end
+    return list, lower
+end
+
+function EditChangeText(c)
+    if c.col == "B" then return "Record began " .. FormatYMD(c.old) .. " -> " .. FormatYMD(c.new) end
+    return string.format("%s %s %d -> %d", FLASKS[c.key].short, EDIT_NAMES[c.col], c.old, c.new)
+end
+
+-- One officer chat line (at most 255 characters)
+local function EditAnnouncement(changes)
+    local parts = {}
+    for _, c in ipairs(changes) do parts[#parts + 1] = EditChangeText(c) end
+    local msg = "[OnlyFlasks] " .. UnitName("player") .. " edited the flask record: " .. table.concat(parts, ", ")
+    if #msg > 255 then msg = msg:sub(1, 252) .. "..." end
+    return msg
+end
+
+-- Writes the edited numbers. snapshot = EditSnapshot() from when the panel opened; values = { B, T, M, K }
+function DoEdit(snapshot, values)
+    local ok, why = EditAvailable()
+    if not ok then return false, why end
+    local changes = EditChanges(snapshot, values)
+    if #changes == 0 then return false, "Nothing changed." end
+    local g = G()
+    local b = { B = values.B, T = values.T, M = values.M, K = values.K, Mkey = MonthKey(), Kkey = WeekKey() }
+    local seen = math.max(g.last and g.last.S or 0, g.seen and g.seen.S or 0)
+    local wrote, msg = WriteGuildInfo("edit", { edit = b, expect = snapshot.raw, force = true, minSeq = seen,
+        announce = EditAnnouncement(changes) })
+    if wrote then
+        Print(string.format("Edited the <%s> flask record (%d change%s). The previous record is saved in the edit history.",
+            tostring(g.bound), #changes, #changes == 1 and "" or "s"))
+        if not DeltaEmpty(g.pending) then
+            Print(DeltaTotal(g.pending) .. " unwritten flask(s) are held back and will be added once the edit shows up.")
+        end
+    end
+    return wrote, msg
+end
+
+-- The record saved before edit n of the edit history, as values for the edit panel (nil if unreadable)
+function EditHistoryValues(n)
+    local e = G().edits[n]
+    local parsed = e and ParseBlock(e.old or "")
+    return parsed and CurrentView(parsed), e
+end
+
+---------------------------------------------------------------------
 -- Status text for the stats window and /of sync status
 ---------------------------------------------------------------------
 -- Status rows for the Guild tab and the Guild Sync options: { label, value, sub?, color? } each.
@@ -1067,7 +1207,8 @@ function GuildStatusRows(v, snap, avg)
             v.legacy and " (older format; upgraded on the next write)" or "") }
         if v.S and v.S > 0 then
             local seen = g.seen and g.seen.S == v.S and FriendlyTime(g.seen.at)
-            rows[#rows + 1] = { label = "Last write", value = string.format("#%d by %s%s", v.S, tostring(v.W or "?"), seen and (", " .. seen) or "") }
+            rows[#rows + 1] = { label = "Last write", value = string.format("#%d by %s%s%s", v.S, tostring(v.W or "?"), seen and (", " .. seen) or "",
+                v.E and " · |cffff9900manual edit|r" or "") }
         end
         if snap and snap.fromLast then
             local when = FriendlyTime(snap.at)
