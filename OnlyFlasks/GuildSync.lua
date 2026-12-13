@@ -322,6 +322,12 @@ function InBoundGuild()
     return cur ~= nil and g.bound ~= nil and cur:lower() == g.bound:lower()
 end
 
+-- In a guild, but the client hasn't given its name yet (for a moment after a loading screen):
+-- not a sign that the character left the bound guild
+function GuildNameLoading()
+    return IsInGuild ~= nil and IsInGuild() and CurrentGuild() == nil
+end
+
 function CanWriteGuildInfo()
     return InBoundGuild() and CanEditGuildInfo ~= nil and CanEditGuildInfo() and true or false
 end
@@ -506,7 +512,9 @@ end
 -- or the account's own later write when it is newer (a write can take minutes to show up in Guild
 -- Information, and the writer may have switched characters before it did).
 function GuildRecordForDisplay()
-    if GS.view and InBoundGuild() then return GS.view, nil end
+    -- keep showing what was read while the guild name is briefly unknown, so the source (and the
+    -- "Shown from" row) doesn't flip to the account copy and back
+    if GS.view and (InBoundGuild() or GuildNameLoading()) then return GS.view, nil end
     local g = G()
     local s = g.snapshot
     if not (s and s.block and s.guild == g.bound) then s = nil end
@@ -646,7 +654,8 @@ function ReadGuildInfo(source)
     end
     ConfirmInflight(parsed)
     ReconcileLateWrite(parsed)
-    GS.view = parsed
+    -- an empty text that may simply not have loaded yet keeps the last good read
+    if parsed or not (GS.view and EmptyLooksUnloaded()) then GS.view = parsed end
 
     -- another officer replaced our confirmed write with the same number (both started from the same text)
     local lw = g.lastWrite
@@ -1162,7 +1171,10 @@ ev:SetScript("OnEvent", Safe("GuildSyncEvent", function(_, event, a1)
     elseif event == "UPDATE_INSTANCE_INFO" then
         DetectResetFromLockouts()
     elseif event == "PLAYER_GUILD_UPDATE" then
-        GS.infoLoaded, GS.rosterUpdates, GS.view, GS.emptySince = false, 0, nil, nil
+        GS.infoLoaded, GS.rosterUpdates, GS.emptySince = false, 0, nil
+        -- this event also fires on loading screens and rank changes: keep the last read unless the
+        -- character really is out of the bound guild (the next roster update reads it again)
+        if not InBoundGuild() and not GuildNameLoading() then GS.view = nil end
         if GuildRoster then GuildRoster() end
         -- left or joined a guild: settle for a moment, then check whether this character still writes
         After(2, Safe("guildChanged", function() ForgetEditorIfGone("guild-update") end))
@@ -1175,6 +1187,8 @@ ev:SetScript("OnEvent", Safe("GuildSyncEvent", function(_, event, a1)
             if GuildRole() == "writer" and HasWork() and not GS.writeScheduled and not GS.conflict then
                 QueueGuildWrite("roster")
             end
+        elseif not InBoundGuild() and not GuildNameLoading() then
+            GS.view = nil
         end
     end
 end))
