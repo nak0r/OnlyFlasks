@@ -99,7 +99,7 @@ local function Guild() return "<" .. tostring(ACCOUNT_DB.guild.bound) .. ">" end
 local function WriteDesc(b)
     if not b then return "?" end
     local total = (b.T.rage or 0) + (b.T.frost or 0) + (b.T.stone or 0)
-    return string.format("write #%d by %s, %d flasks", b.S or 0, tostring(b.W or "?"), total)
+    return string.format("write #%d by %s%s, %d flasks", b.S or 0, tostring(b.W or "?"), b.E and " (manual edit)" or "", total)
 end
 
 function ShowGuildConflictPopup(c)
@@ -372,6 +372,235 @@ function ShowImport()
     imp:Show()
 end
 
+
+---------------------------------------------------------------------
+-- Manual edit of the guild record (officers): edit window, review, confirmation
+---------------------------------------------------------------------
+local ED_ROW = 34
+local ed = MakeWindow("OnlyFlasksEdit", 520, 484, "Edit the guild flask record")
+ed:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
+ed.intro = ed:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+ed.intro:SetPoint("TOPLEFT", 16, -38); ed.intro:SetWidth(488); ed.intro:SetJustifyH("LEFT"); ed.intro:SetSpacing(2)
+
+local edBeganLabel = ed:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+edBeganLabel:SetPoint("TOPLEFT", 16, -90); edBeganLabel:SetText("Record began")
+ed.began = Box("OnlyFlasksEditBegan", ed, 90)
+ed.began:SetPoint("LEFT", edBeganLabel, "RIGHT", 14, 0)
+ed.beganWas = ed:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+ed.beganWas:SetPoint("LEFT", ed.began, "RIGHT", 8, 0)
+
+local ED_COLS = { { key = "T", x = 258 }, { key = "M", x = 336 }, { key = "K", x = 414 } }
+local edHdr = {}
+for _, col in ipairs(ED_COLS) do
+    local h = ed:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    h:SetPoint("TOPLEFT", col.x, -118); h:SetWidth(70); h:SetJustifyH("RIGHT")
+    edHdr[col.key] = h
+end
+local edFlask = ed:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+edFlask:SetPoint("TOPLEFT", 16, -118); edFlask:SetText("Flask")
+ed.boxes, ed.was = {}, {}
+local EditChanged          -- defined below: updates the "was" labels and the status line
+for i, key in ipairs(FLASK_ORDER) do
+    local y = -136 - (i - 1) * ED_ROW
+    local icon = ed:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(22, 22); icon:SetPoint("TOPLEFT", 16, y)
+    icon:SetTexture(FlaskIcon(key))
+    local lbl = ed:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    lbl:SetPoint("LEFT", icon, "RIGHT", 8, 0); lbl:SetText(FLASKS[key].short)
+    ed.boxes[key], ed.was[key] = {}, {}
+    for _, col in ipairs(ED_COLS) do
+        local b = Box("OnlyFlasksEdit" .. key .. col.key, ed, 62, true)
+        b:SetPoint("TOPLEFT", col.x + 8, y - 1)
+        b:SetScript("OnTextChanged", function() if EditChanged then EditChanged() end end)
+        ed.boxes[key][col.key] = b
+        local w = ed:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        w:SetPoint("TOPRIGHT", b, "BOTTOMRIGHT", 0, -1); w:SetJustifyH("RIGHT")
+        ed.was[key][col.key] = w
+    end
+end
+local ED_BELOW = -136 - 3 * ED_ROW
+ed.held = ed:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+ed.held:SetPoint("TOPLEFT", 16, ED_BELOW - 2); ed.held:SetWidth(488); ed.held:SetJustifyH("LEFT"); ed.held:SetSpacing(2)
+ed.status = ed:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+ed.status:SetPoint("TOPLEFT", ed.held, "BOTTOMLEFT", 0, -6); ed.status:SetWidth(488); ed.status:SetJustifyH("LEFT"); ed.status:SetSpacing(2)
+
+-- Edit history: the record as it was before each of the last edits (newest first), loadable into the boxes
+local ED_HIST_ROWS = 5
+local histHead = ed:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+histHead:SetPoint("TOPLEFT", 16, ED_BELOW - 52)
+local histLine = ed:CreateTexture(nil, "ARTWORK")
+histLine:SetHeight(1); histLine:SetPoint("TOPLEFT", 16, ED_BELOW - 68); histLine:SetPoint("TOPRIGHT", -16, ED_BELOW - 68)
+histLine:SetTexture(1, 0.82, 0, 0.35)
+ed.hist = {}
+for i = 1, ED_HIST_ROWS do
+    local y = ED_BELOW - 74 - (i - 1) * 22
+    local t = ed:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    t:SetPoint("TOPLEFT", 20, y - 4); t:SetWidth(380); t:SetJustifyH("LEFT")
+    local b = CreateFrame("Button", nil, ed, "UIPanelButtonTemplate")
+    b:SetSize(80, 20); b:SetPoint("TOPRIGHT", -16, y)
+    b:SetText("Load")
+    ed.hist[i] = { text = t, button = b }
+end
+ed.histEmpty = ed:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+ed.histEmpty:SetPoint("TOPLEFT", 20, ED_BELOW - 78)
+ed.histEmpty:SetText("No edits yet. The record is saved here automatically before every edit.")
+
+local edCancel = CreateFrame("Button", nil, ed, "UIPanelButtonTemplate")
+edCancel:SetSize(80, 22); edCancel:SetPoint("BOTTOMRIGHT", -150, 14); edCancel:SetText("Cancel")
+edCancel:SetScript("OnClick", function() ed:Hide() end)
+local edReview = CreateFrame("Button", nil, ed, "UIPanelButtonTemplate")
+edReview:SetSize(130, 22); edReview:SetPoint("BOTTOMRIGHT", -16, 14); edReview:SetText("Review changes...")
+local edUndo = CreateFrame("Button", nil, ed, "UIPanelButtonTemplate")
+edUndo:SetSize(110, 22); edUndo:SetPoint("BOTTOMLEFT", 16, 14); edUndo:SetText("Undo my changes")
+
+local function FillBoxes(v)
+    ed.began:SetText(FormatYMD(v.B))
+    for _, key in ipairs(FLASK_ORDER) do
+        for _, col in ipairs(ED_COLS) do ed.boxes[key][col.key]:SetText(tostring(v[col.key][key] or 0)) end
+    end
+end
+
+-- The numbers in the boxes: values, or nil and the problem
+local function EditValues()
+    local y, m, d = (ed.began:GetText() or ""):match("^(%d%d%d%d)%-?(%d%d)%-?(%d%d)$")
+    if not y then return nil, "Record began must be a date like 2026-11-29." end
+    local values = { B = y .. m .. d, T = {}, M = {}, K = {} }
+    for _, key in ipairs(FLASK_ORDER) do
+        for _, col in ipairs(ED_COLS) do
+            local n = tonumber(ed.boxes[key][col.key]:GetText() or "")
+            if not n then return nil, FLASKS[key].short .. ": every box needs a number (0 for none)." end
+            values[col.key][key] = n
+        end
+        -- a week can reach into the previous month, so only the total limits the month and the week
+        if values.M[key] > values.T[key] then return nil, FLASKS[key].short .. ": this month can't be more than the total." end
+        if values.K[key] > values.T[key] then return nil, FLASKS[key].short .. ": this week can't be more than the total." end
+    end
+    return values
+end
+
+EditChanged = function()
+    local snap = ed.snapshot
+    if not snap or not ed:IsShown() then return end
+    for _, key in ipairs(FLASK_ORDER) do
+        for _, col in ipairs(ED_COLS) do
+            local n = tonumber(ed.boxes[key][col.key]:GetText() or "")
+            local old = snap[col.key][key] or 0
+            local w = ed.was[key][col.key]
+            if n == old then w:SetText("")
+            elseif n and n < old then w:SetText("|cffff6040was " .. old .. "|r")
+            else w:SetText("|cffffd100was " .. old .. "|r") end
+        end
+    end
+    local typed = (ed.began:GetText() or ""):gsub("%-", "")
+    ed.beganWas:SetText(typed ~= (snap.B or "") and ("|cffffd100was " .. FormatYMD(snap.B) .. "|r") or "YYYY-MM-DD")
+    local values, problem = EditValues()
+    if not values then
+        ed.status:SetText("|cffff4040" .. problem .. "|r"); edReview:Disable(); return
+    end
+    local changes, lower = EditChanges(snap, values)
+    if #changes == 0 then
+        ed.status:SetText("|cff9a9a9aNo changes yet.|r"); edReview:Disable()
+    else
+        ed.status:SetText(string.format("%d change%s.%s", #changes, #changes == 1 and "" or "s",
+            lower and " |cffff9900Some numbers go down.|r" or ""))
+        edReview:Enable()
+    end
+end
+
+local function FillHistory()
+    local list = ACCOUNT_DB.guild.edits or {}
+    histHead:SetText(string.format("Edit history (%d of %d kept)", #list, MAX_EDITS))
+    if #list == 0 then ed.histEmpty:Show() else ed.histEmpty:Hide() end
+    for i, row in ipairs(ed.hist) do
+        local e = list[i]
+        if e then
+            local v = EditHistoryValues(i)
+            local total = v and ((v.T.rage or 0) + (v.T.frost or 0) + (v.T.stone or 0)) or 0
+            row.text:SetText(string.format("%s by %s · before: %d flasks", e.stamp, tostring(e.by), total))
+            row.button:SetScript("OnClick", function()
+                local hv = EditHistoryValues(i)
+                if not hv then Print("That edit history entry can't be read."); return end
+                FillBoxes(hv)
+                Print("Loaded the record from before the edit of " .. e.stamp .. ". Review and confirm to write it.")
+            end)
+            row.text:Show(); row.button:Show()
+        else
+            row.text:Hide(); row.button:Hide()
+        end
+    end
+end
+
+local function FillEdit()
+    local snap = EditSnapshot()
+    ed.snapshot = snap
+    if not snap then ed:Hide(); return end
+    local g = ACCOUNT_DB.guild
+    ed.intro:SetText(string.format("%s flask record, write #%d by %s%s. Changes are written for every officer. " ..
+        "The current record is saved in the edit history before anything is written.", Guild(), snap.S or 0, tostring(snap.W or "?"), snap.E and " (manual edit)" or ""))
+    edHdr.T:SetText("Total"); edHdr.M:SetText(ServerDate("%b %Y")); edHdr.K:SetText("This week")
+    FillBoxes(snap)
+    local held = DeltaTotal(g.pending)
+    ed.held:SetText(held ~= 0 and string.format("|cff7fb8ffNote:|r %d unwritten flask%s from this account %s held back: added on top of these numbers once the edit shows up in Guild Information.",
+        held, held == 1 and "" or "s", held == 1 and "is" or "are")
+        or "|cff7fb8ffNote:|r the boxes hold exactly what will be written to Guild Information.")
+    FillHistory()
+    EditChanged()
+end
+edUndo:SetScript("OnClick", function() if ed.snapshot then FillBoxes(ed.snapshot); EditChanged() end end)
+ed:SetScript("OnShow", function() FillEdit() end)
+ed.began:SetScript("OnTextChanged", function() EditChanged() end)
+
+-- Confirmation 2 of 2: the guild-wide warning, then the write (which checks that the record hasn't changed)
+local function ConfirmEdit(snap, values, count)
+    ShowChoice({
+        text = "This changes the flask record for every officer in " .. Guild() .. ".",
+        sub = string.format("%d change%s. The current record is saved in the edit history first.%s",
+            count, count == 1 and "" or "s",
+            DB.editAnnounce and " A line about the edit is posted to officer chat." or ""),
+        buttons = {
+            { label = "Write to Guild Info", fn = function()
+                local ok, msg = DoEdit(snap, values)
+                if ok then ed:Hide()
+                else
+                    Print("Edit not written: " .. tostring(msg))
+                    if ed:IsShown() then ed.status:SetText("|cffff4040" .. tostring(msg) .. "|r") end
+                end
+            end },
+            { label = "Cancel" },
+        },
+    })
+end
+
+-- Confirmation 1 of 2: what changes, old -> new, with a warning when numbers go down
+edReview:SetScript("OnClick", function()
+    local snap = ed.snapshot
+    local values, problem = EditValues()
+    if not snap or not values then Print(problem or "Nothing to review."); return end
+    local changes, lower = EditChanges(snap, values)
+    if #changes == 0 then return end
+    local lines = {}
+    for i, c in ipairs(changes) do
+        if i > 10 then lines[#lines + 1] = "... and " .. (#changes - 10) .. " more"; break end
+        local t = EditChangeText(c)
+        lines[#lines + 1] = (c.col ~= "B" and c.new < c.old) and ("|cffff6040" .. t .. "|r") or t
+    end
+    ShowChoice({
+        text = "Review your changes to the " .. Guild() .. " flask record",
+        warn = lower and "Some numbers go down. Lowering takes those flasks off the guild record for everyone, and later writes build on the lower numbers." or nil,
+        sub = table.concat(lines, "\n"),
+        buttons = {
+            { label = "Continue", fn = function() ConfirmEdit(snap, values, #changes) end },
+            { label = "Back to editing" },
+        },
+    })
+end)
+
+function ShowEdit()
+    local ok, why = EditAvailable()
+    if not ok then Print(why); return end
+    if ed:IsShown() then FillEdit() else ed:Show() end
+end
+
 ---------------------------------------------------------------------
 -- Guild sync options: the Guild Sync tab of the options window (a Relay page too when the relay is enabled)
 ---------------------------------------------------------------------
@@ -503,8 +732,10 @@ local cdSub = syncPage:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 cdSub:SetPoint("LEFT", cdBox, "RIGHT", 8, 0); cdSub:SetText("seconds")
 OptCheck(syncPage, "Print a chat line when Guild Information is written", -142,
     function() return DB.reportGuildSync end, function(v) DB.reportGuildSync = v end)
-local backupText = OptLabel(syncPage, "Backups", -174)
-OptButton(syncPage, "View", 364, -170, 80, function()
+OptCheck(syncPage, "Post manual edits of the record to officer chat", -166,
+    function() return DB.editAnnounce end, function(v) DB.editAnnounce = v end)
+local backupText = OptLabel(syncPage, "Backups", -198)
+OptButton(syncPage, "View", 364, -194, 80, function()
     local b = ACCOUNT_DB.guild.backups
     if #b == 0 then Print("No Guild Information backups yet."); return end
     Print("Guild Information backups (newest first; /of sync backup <n> prints one):")
@@ -513,8 +744,20 @@ OptButton(syncPage, "View", 364, -170, 80, function()
     end
 end)
 
+local editText = OptLabel(syncPage, "Manual edit", -222)
+local editBtn = OptButton(syncPage, "Edit record...", 344, -218, 100, function() ShowEdit() end)
+editBtn:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine("Edit the guild flask record")
+    local ok, why = EditAvailable()
+    GameTooltip:AddLine(ok and "Change the numbers in Guild Information by hand. You review the changes and confirm twice; the current record is backed up first."
+        or why, 1, 0.82, 0, true)
+    GameTooltip:Show()
+end)
+editBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
 -- The guild record, as on the statistics window's Guild tab
-local REC_Y = -208
+local REC_Y = -256
 local recHead = syncPage:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 recHead:SetPoint("TOPLEFT", 16, REC_Y); recHead:SetText("Guild record")
 local recLine = syncPage:CreateTexture(nil, "ARTWORK")
@@ -760,6 +1003,15 @@ function RefreshGuildOptions()
     resetText:SetText(DescribeReset())
     if not cdBox.editing then cdBox:SetText(tostring(DB.syncCooldown or 120)) end
     backupText:SetText(#g.backups .. " saved copies of Guild Information")
+    editText:SetText(#(g.edits or {}) .. " edit" .. (#(g.edits or {}) == 1 and "" or "s") .. " in the history")
+    -- shown to characters that can edit Guild Information; greyed out while an edit isn't possible
+    if GuildRole() == "writer" then
+        editBtn:Show()
+        if EditAvailable() then editBtn:Enable() else editBtn:Disable() end
+    else
+        editBtn:Hide()
+        editText:SetText("|cff9a9a9aofficers only (needs Guild Information rights)|r")
+    end
     if trustList then trustList.Fill(RelayTrustedNames(), "/of relay list") end
     if blockList then blockList.Fill(RelayBlockedNames(), "/of relay blocked") end
     FillRecord()
@@ -814,6 +1066,16 @@ function GuildSlash(rest)
         ShowImport()
     elseif sub == "options" then
         ShowGuildOptions(true)
+    elseif sub == "edit" then
+        ShowEdit()
+    elseif sub == "edits" then
+        local list = ACCOUNT_DB.guild.edits or {}
+        if #list == 0 then Print("No manual edits in the edit history yet.") end
+        for i, e in ipairs(list) do
+            Print(string.format("%d. %s <%s> by %s", i, e.stamp, tostring(e.guild), tostring(e.by)))
+            Print("   before: " .. tostring(e.old))
+            Print("   after:  " .. tostring(e.new))
+        end
     elseif sub == "cooldown" or sub == "cd" then
         local n = tonumber(arg)
         if n and n >= 0 then DB.syncCooldown = math.floor(n); Print("Guild sync cooldown: " .. DB.syncCooldown .. "s")
@@ -840,7 +1102,7 @@ function GuildSlash(rest)
         Print(string.format("Backup #%d from %s by %s:", n, e.stamp, tostring(e.by)))
         for line in ((e.text or "") .. "\n"):gmatch("(.-)\n") do Print("  " .. line) end
     else
-        Print("/of sync [status|on|off|now|read|bind|unbind|import|options|cooldown <s>|reset <day> [hour]|backup [n]]  (bind = this character's guild)")
+        Print("/of sync [status|on|off|now|read|bind|unbind|import|edit|edits|options|cooldown <s>|reset <day> [hour]|backup [n]]  (bind = this character's guild)")
     end
     if RefreshGuildOptions then RefreshGuildOptions() end
     if RefreshStats then RefreshStats() end
