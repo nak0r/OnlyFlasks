@@ -4,9 +4,6 @@ All notable changes to OnlyFlasks are listed here, newest first. The format foll
 
 ## [Unreleased]
 
-### Fixed
-- **"Ask to reset flask record when joining a raid" is available again with guild sync on.** It was greyed out and the prompt never showed while the character synced with a guild. The prompt only clears your local flask record (like the Reset button on the main window); the guild record isn't touched.
-
 ## [1.1.0] - 2026-12-12
 
 ### Added
@@ -22,6 +19,7 @@ All notable changes to OnlyFlasks are listed here, newest first. The format foll
 
 ### Fixed
 - **"Shown from" row flickering on the Guild tab**: on a character in the bound guild, the row (and the numbers behind it) briefly switched to the copy saved on the account and back. It happened after loading screens and rank changes, and when Guild Information read as empty because it hadn't loaded yet. The window now keeps showing the last good read of Guild Information until the character really is out of the bound guild.
+- **"Ask to reset flask record when joining a raid" is available again with guild sync on.** It was greyed out and the prompt never showed while the character synced with a guild. The prompt only clears your local flask record (like the Reset button on the main window); the guild record isn't touched.
 
 ## [1.0.1] - 2026-12-12
 
