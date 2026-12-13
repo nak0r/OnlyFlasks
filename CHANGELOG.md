@@ -2,6 +2,11 @@
 
 All notable changes to OnlyFlasks are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Fixed
+- **"Ask to reset flask record when joining a raid" is available again with guild sync on.** It was greyed out and the prompt never showed while the character synced with a guild. The prompt only clears your local flask record (like the Reset button on the main window); the guild record isn't touched.
+
 ## [1.1.0] - 2026-12-12
 
 ### Added
