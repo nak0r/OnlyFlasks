@@ -854,8 +854,8 @@ IsGrouped = RaidModeOn
 function SyncGroupState()
     local groupedNow = IsGrouped()
     if UpdateTradeRecordButton then UpdateTradeRecordButton() end
-    -- never asked while this character syncs with a guild: the guild record keeps the history
-    if groupedNow and not wasGrouped and DB.askResetOnGroup and not GuildSyncActive() then
+    -- only clears the local flask record; the guild record is not affected
+    if groupedNow and not wasGrouped and DB.askResetOnGroup then
         StaticPopup_Show("ONLYFLASKS_GROUP_RESET")
     end
     if groupedNow ~= wasGrouped then ClearWhispered(true) end   -- joined or left: whisper again
@@ -871,11 +871,6 @@ function SyncGroupState()
     end
     wasGrouped = groupedNow
     UpdatePanel()
-end
-
--- Guild mode on for this character and a guild bound: the reset prompt is off
-function GuildSyncActive()
-    return CHAR_DB and CHAR_DB.guildMode and ACCOUNT_DB and ACCOUNT_DB.guild and ACCOUNT_DB.guild.bound and true or false
 end
 
 -- "Do not show again" checkbox on the reset prompt (StaticPopup has none of its own)
@@ -1275,9 +1270,8 @@ do
     ActionButton(P, "Merge now", 364, -56, function() ConsolidateAll(); Print("Merging partial flask stacks in your bags.") end, 80)
     AddCheck(P, "Remember trinket choices from completed trades", -82,
         function() return DB.learn end, function(v) DB.learn = v end)
-    local askResetCheck = AddCheck(P, "Ask to reset flask record when joining a raid", -108,
+    AddCheck(P, "Ask to reset flask record when joining a raid", -108,
         function() return DB.askResetOnGroup end, function(v) DB.askResetOnGroup = v end)
-    local askTxtColor = { _G[askResetCheck:GetName() .. "Text"]:GetTextColor() }
     AddCheck(P, "Whisper raiders whose first trade item is not a trinket", -134,
         function() return DB.whisperNoTrinket end, function(v) DB.whisperNoTrinket = v end)
     AddCheck(P, "Automatically place detected flask into trade window", -160,
@@ -1379,17 +1373,6 @@ do
     RefreshOptions = function()
         if not DB or not optionsFrame:IsShown() then return end
         for _, cb in ipairs(checks) do cb:SetChecked(cb.get() and true or false) end
-        -- the reset prompt is off while this character syncs with a guild
-        local askTxt = _G[askResetCheck:GetName() .. "Text"]
-        if GuildSyncActive() then
-            askResetCheck:SetChecked(false); askResetCheck:Disable()
-            askTxt:SetText("Ask to reset flask record when joining a raid |cff808080(off while guild sync is on)|r")
-            askTxt:SetTextColor(0.5, 0.5, 0.5)
-        else
-            askResetCheck:Enable()
-            askTxt:SetText("Ask to reset flask record when joining a raid")
-            askTxt:SetTextColor(askTxtColor[1] or 1, askTxtColor[2] or 0.82, askTxtColor[3] or 0)
-        end
         borderStyleButton:SetText(BORDER.LABEL[DB.borderStyle] or BORDER.LABEL.modern)
         lvlOpt:SetText("Debug level: " .. LEVEL_WORD[DB.dbg.level])
         overrideCount:SetText("Group overrides: |cffffd200" .. Len(DB.roles) .. "|r")
